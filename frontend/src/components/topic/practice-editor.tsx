@@ -29,6 +29,7 @@ const PRACTICE_TASK_TYPES: TaskType[] = [
 	"MultipleChoice",
 	"ShortText",
 	"Ordering",
+	"YandexContest",
 ];
 
 export default function PracticeEditor({

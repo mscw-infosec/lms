@@ -1702,10 +1702,84 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/yacontest/account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get the caller's Yandex Contest account, handing out a free one from the pool on first request. */
+        get: operations["get_account"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/yacontest/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the pool of Yandex Contest accounts. Admin only. */
+        get: operations["list_accounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/yacontest/accounts/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import the logins/passwords file exported from Yandex Contest. Existing logins get their
+         *     passwords updated. Admin only. */
+        post: operations["import_accounts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/yacontest/accounts/{login}/assignment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Assign an account to a user manually. Admin only. */
+        put: operations["assign_account"];
+        post?: never;
+        /** Release an account back to the pool. Admin only. */
+        delete: operations["unassign_account"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AssignYaContestAccountRequestDTO: {
+            /** Format: uuid */
+            user_id: string;
+        };
         /** @description Additional material attached to a lecture or a task. */
         AttachmentDTO: {
             content_type: string;
@@ -2107,6 +2181,20 @@ export interface components {
         HashMap: {
             [key: string]: string;
         };
+        ImportYaContestAccountsRequestDTO: {
+            /** @description Raw content of the logins/passwords file exported from Yandex Contest */
+            content: string;
+        };
+        ImportYaContestAccountsResponseDTO: {
+            /** Format: int64 */
+            free: number;
+            /** Format: int64 */
+            imported: number;
+            /** Format: int64 */
+            total: number;
+            /** Format: int64 */
+            updated: number;
+        };
         /** @description One ranked participant in a course leaderboard. */
         LeaderboardEntryDTO: {
             /** Format: double */
@@ -2258,6 +2346,12 @@ export interface components {
             /** @enum {string} */
             name: "ctfd";
             task_id: number;
+        } | {
+            /** Format: u-int64 */
+            contest_id: number;
+            /** @enum {string} */
+            name: "yandex_contest";
+            problem_alias: string;
         };
         PublicTaskDTO: {
             configuration: components["schemas"]["PublicTaskConfig"];
@@ -2398,6 +2492,9 @@ export interface components {
         } | {
             /** @enum {string} */
             name: "ctfd";
+        } | {
+            /** @enum {string} */
+            name: "yandex_contest";
         };
         TaskAnswerDTO: {
             answer: components["schemas"]["TaskAnswer"];
@@ -2440,6 +2537,12 @@ export interface components {
             /** @enum {string} */
             name: "ctfd";
             task_id: number;
+        } | {
+            /** Format: u-int64 */
+            contest_id: number;
+            /** @enum {string} */
+            name: "yandex_contest";
+            problem_alias: string;
         };
         /** @description The canonical correct answer for a task.
          *
@@ -2465,7 +2568,7 @@ export interface components {
             name: "ordering";
         };
         /** @enum {string} */
-        TaskType: "SingleChoice" | "MultipleChoice" | "ShortText" | "LongText" | "Ordering" | "FileUpload" | "ctfd";
+        TaskType: "SingleChoice" | "MultipleChoice" | "ShortText" | "LongText" | "Ordering" | "FileUpload" | "ctfd" | "YandexContest";
         TaskVerdict: {
             comment?: string | null;
             /** Format: double */
@@ -2687,6 +2790,35 @@ export interface components {
         UserRole: "Student" | "Teacher" | "Admin";
         VerifyEmailRequest: {
             token: string;
+        };
+        YaContestAccountAdminDTO: {
+            /** Format: date-time */
+            assigned_at?: string | null;
+            login: string;
+            password: string;
+            user_email?: string | null;
+            /** Format: uuid */
+            user_id?: string | null;
+            /** @description Full name of the assigned user, or their username if the name is not set */
+            user_name?: string | null;
+        };
+        /** @description Credentials of the internal Yandex Contest user assigned to the caller. */
+        YaContestAccountDTO: {
+            login: string;
+            /** @description Where to sign in with these credentials */
+            login_url: string;
+            password: string;
+        };
+        /** @description A page of the pool. `total` and `free` describe the whole pool,
+         *     `matched` is the number of accounts matching the filters (for pagination). */
+        YaContestAccountsPageDTO: {
+            /** Format: int64 */
+            free: number;
+            items: components["schemas"]["YaContestAccountAdminDTO"][];
+            /** Format: int64 */
+            matched: number;
+            /** Format: int64 */
+            total: number;
         };
     };
     responses: never;
@@ -7478,6 +7610,227 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["GetVideoUrlResponseDTO"];
                 };
+            };
+        };
+    };
+    get_account: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Assigned Yandex Contest account */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["YaContestAccountDTO"];
+                };
+            };
+            /** @description No auth data found */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No free Yandex Contest accounts left */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_accounts: {
+        parameters: {
+            query: {
+                /** @description Page size (1..=500) */
+                limit: number;
+                offset: number;
+                /** @description true - only assigned, false - only free */
+                assigned?: boolean;
+                /** @description Substring match on login, user email or name */
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Page of accounts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["YaContestAccountsPageDTO"];
+                };
+            };
+            /** @description Invalid query */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No auth data found */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only admins can manage Yandex Contest accounts */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    import_accounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportYaContestAccountsRequestDTO"];
+            };
+        };
+        responses: {
+            /** @description Accounts imported */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportYaContestAccountsResponseDTO"];
+                };
+            };
+            /** @description Malformed file */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No auth data found */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only admins can manage Yandex Contest accounts */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    assign_account: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                login: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssignYaContestAccountRequestDTO"];
+            };
+        };
+        responses: {
+            /** @description Account assigned */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No auth data found */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only admins can manage Yandex Contest accounts */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Account or user not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Account is taken or the user already has another account */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    unassign_account: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                login: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Account released */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No auth data found */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only admins can manage Yandex Contest accounts */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Account not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

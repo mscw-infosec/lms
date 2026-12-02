@@ -13,5 +13,6 @@ data:
   S3_BUCKET_NAME: {{ .Values.lms_s3_bucket }}
   FRONTEND_REDIRECT_URL: https://{{ .Values.lms_domain }}/oauth/callback
   IAM_KEY_FILE: /iam/iam-key.json
+  YANDEX_CONTEST_TZ: Europe/Moscow
 ---
 {{- end }}

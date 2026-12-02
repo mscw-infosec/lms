@@ -1145,7 +1145,8 @@ export default function LearnPage() {
 						if (
 							ans &&
 							typeof ans === "object" &&
-							(ans as { name?: string }).name === "ctfd"
+							((ans as { name?: string }).name === "ctfd" ||
+								(ans as { name?: string }).name === "yandex_contest")
 						) {
 							return true;
 						}
@@ -1165,7 +1166,12 @@ export default function LearnPage() {
 					if (!selectedExam) return;
 					const body = {
 						task_id: taskId,
-						answer: { name: "ctfd" as const },
+						answer: {
+							name:
+								task.configuration.name === "yandex_contest"
+									? ("yandex_contest" as const)
+									: ("ctfd" as const),
+						},
 					};
 					await patchAttempt(String(selectedExam.id), body);
 					toast({

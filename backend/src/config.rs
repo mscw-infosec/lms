@@ -47,6 +47,11 @@ pub struct Config {
     // used for auth in CTFd -> LMS
     pub ctfd_auth_token: String,
 
+    // OAuth token of a Yandex Contest admin (scope `contest:manage`)
+    pub yacontest_token: String,
+    // timezone of the token owner, used for submission times without an offset
+    pub yacontest_tz: chrono_tz::Tz,
+
     #[validate(url)]
     pub sso_issuer: String,
 
@@ -54,6 +59,7 @@ pub struct Config {
 }
 
 const DEFAULT_ATTACHMENT_MAX_SIZE_MB: usize = 50;
+const DEFAULT_YACONTEST_TZ: &str = "Europe/Moscow";
 
 pub fn env(key: &str) -> String {
     dotenvy::var(key).unwrap_or_else(|_| panic!("`{key}` environment variable not found"))
@@ -126,6 +132,13 @@ impl Config {
 
             ctfd_token: env("CTFD_TOKEN"),
             ctfd_auth_token: env("CTFD_AUTH_TOKEN"),
+
+            yacontest_token: env("YANDEX_CONTEST_TOKEN"),
+            yacontest_tz: env_opt("YANDEX_CONTEST_TZ")
+                .as_deref()
+                .unwrap_or(DEFAULT_YACONTEST_TZ)
+                .parse()
+                .map_err(|e| anyhow::anyhow!("Invalid YANDEX_CONTEST_TZ: {e}"))?,
 
             sso_issuer: env_opt("SSO_ISSUER")
                 .unwrap_or_else(|| default_issuer(&env("YANDEX_CALLBACK_URL"))),

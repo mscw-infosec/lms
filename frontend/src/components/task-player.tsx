@@ -1,6 +1,7 @@
 "use client";
 
 import type { PublicTaskDTO } from "@/api/exam";
+import { getMyContestAccount } from "@/api/yacontest";
 import AttachmentList from "@/components/attachments/attachment-list";
 import Markdown from "@/components/markdown";
 import { Button } from "@/components/ui/button";
@@ -8,17 +9,29 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { toast } from "@/hooks/use-toast";
 import type { UiAnswerPayload } from "@/lib/answers";
-import { getCtfdDomain, getPointsPlural } from "@/lib/utils";
+import {
+	getApiErrorMessage,
+	getCtfdDomain,
+	getPointsPlural,
+	getYandexContestProblemUrl,
+} from "@/lib/utils";
+import { useQuery } from "@tanstack/react-query";
 import {
 	AlertCircle,
 	CheckCircle,
 	CheckSquare,
 	CircleDot,
+	Code2,
+	Copy,
 	ExternalLink,
+	Eye,
+	EyeOff,
 	FileText,
 	Flag,
 	GripVertical,
+	KeyRound,
 	ListChecks,
 	ListOrdered,
 	Loader2,
@@ -35,6 +48,8 @@ type TaskConfig = {
 	max_chars_count?: number;
 	max_size?: number;
 	task_id?: number;
+	contest_id?: number;
+	problem_alias?: string;
 };
 
 function hasId(obj: unknown): obj is { id: number } {
@@ -65,6 +80,134 @@ function getDtoTaskType(obj: unknown): string | undefined {
 		return (obj as { task_type: string }).task_type;
 	}
 	return undefined;
+}
+
+const MASKED_PASSWORD = "••••••••";
+
+/** One login/password row with copy and optional visibility toggle. */
+function AccountCredRow({
+	label,
+	value,
+	masked,
+	onToggleMask,
+}: {
+	label: string;
+	value: string;
+	masked?: boolean;
+	onToggleMask?: () => void;
+}) {
+	const { t } = useTranslation("common");
+
+	const copy = () => {
+		void navigator.clipboard?.writeText(value);
+		toast({ description: t("copied") || "Copied!" });
+	};
+
+	return (
+		<div className="flex items-center justify-between gap-2 rounded-md border border-slate-800 bg-slate-900 px-2 py-1.5">
+			<div className="min-w-0">
+				<div className="text-slate-500 text-xs">{label}</div>
+				<div className="truncate font-mono text-slate-200 text-sm">
+					{masked ? MASKED_PASSWORD : value}
+				</div>
+			</div>
+			<div className="flex shrink-0 gap-1">
+				{onToggleMask ? (
+					<Button
+						variant="outline"
+						size="sm"
+						className="h-7 w-7 border-slate-700 bg-transparent p-0 text-slate-400 hover:bg-slate-800 hover:text-slate-200"
+						title={
+							masked
+								? t("yandex_contest_show_password") || "Show password"
+								: t("yandex_contest_hide_password") || "Hide password"
+						}
+						onClick={onToggleMask}
+					>
+						{masked ? (
+							<Eye className="h-3.5 w-3.5" />
+						) : (
+							<EyeOff className="h-3.5 w-3.5" />
+						)}
+					</Button>
+				) : null}
+				<Button
+					variant="outline"
+					size="sm"
+					className="h-7 w-7 border-slate-700 bg-transparent p-0 text-slate-400 hover:bg-slate-800 hover:text-slate-200"
+					onClick={copy}
+				>
+					<Copy className="h-3.5 w-3.5" />
+				</Button>
+			</div>
+		</div>
+	);
+}
+
+/**
+ * Credentials of the internal Yandex Contest account the LMS handed to the
+ * current student; rendered on yandex_contest tasks so they can sign in at
+ * int.contest.yandex.ru before syncing their solution.
+ */
+function YaContestAccountCard({ enabled }: { enabled: boolean }) {
+	const { t } = useTranslation("common");
+	const [showPassword, setShowPassword] = useState(false);
+	const query = useQuery({
+		queryKey: ["yacontest-account"],
+		queryFn: getMyContestAccount,
+		enabled,
+		retry: false,
+		staleTime: Number.POSITIVE_INFINITY,
+	});
+
+	if (!enabled) return null;
+
+	const apiError = getApiErrorMessage(query.error);
+
+	return (
+		<div className="rounded-md border border-slate-700 bg-slate-950 p-3">
+			<div className="mb-2 flex items-center gap-2 font-medium text-slate-200 text-sm">
+				<KeyRound className="h-4 w-4 text-red-400" />
+				{t("yandex_contest_account_title") || "Your Yandex Contest account"}
+			</div>
+			{query.isLoading ? (
+				<div className="flex items-center gap-2 py-1 text-slate-400 text-sm">
+					<Loader2 className="h-4 w-4 animate-spin" />
+					{t("loading") || "Loading..."}
+				</div>
+			) : query.isError ? (
+				<div className="flex items-start gap-2 text-red-300 text-sm">
+					<AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" />
+					<span>
+						{apiError?.startsWith("No free Yandex Contest accounts")
+							? t("yandex_contest_account_none_left") ||
+								"No free Yandex Contest accounts left. Ask an administrator."
+							: t("yandex_contest_account_load_failed") ||
+								"Couldn't load your Yandex Contest account."}
+					</span>
+				</div>
+			) : query.data ? (
+				<>
+					<div className="space-y-1.5">
+						<AccountCredRow
+							label={t("login") || "Login"}
+							value={query.data.login}
+						/>
+						<AccountCredRow
+							label={t("password") || "Password"}
+							value={query.data.password}
+							masked={!showPassword}
+							onToggleMask={() => setShowPassword((v) => !v)}
+						/>
+					</div>
+					<p className="mt-2 text-slate-400 text-xs">
+						{t("yandex_contest_account_hint") ||
+							"Sign in at int.contest.yandex.ru with this login, solve the problem, then press Synchronize."}
+					</p>
+				</>
+			) : null}
+		</div>
+	);
 }
 
 interface TaskPlayerProps {
@@ -368,7 +511,7 @@ export function TaskPlayer({
 	useEffect(() => {
 		// Explicitly reference taskId so the dependency is meaningful for linters
 		if (typeof taskId !== "number") return;
-		if (getTaskTypeKey() !== "ctfd") return;
+		if (!isExternalTask()) return;
 		setCtfdError(null);
 		setCtfdSuccess(null);
 	}, [taskId]);
@@ -459,6 +602,8 @@ export function TaskPlayer({
 				return "FileUpload";
 			case "ctfd":
 				return "CTFd";
+			case "yandex_contest":
+				return "YandexContest";
 			default:
 				return undefined;
 		}
@@ -480,7 +625,10 @@ export function TaskPlayer({
 			case "FileUpload":
 				return "file_upload";
 			case "CTFd":
+			case "ctfd":
 				return "ctfd";
+			case "YandexContest":
+				return "yandex_contest";
 			default:
 				if (
 					cfgName === "single_choice" ||
@@ -489,11 +637,18 @@ export function TaskPlayer({
 					cfgName === "long_text" ||
 					cfgName === "ordering" ||
 					cfgName === "file_upload" ||
-					cfgName === "ctfd"
+					cfgName === "ctfd" ||
+					cfgName === "yandex_contest"
 				)
 					return cfgName;
 				return undefined;
 		}
+	};
+
+	// tasks solved on an external platform; the student syncs the result instead of answering
+	const isExternalTask = () => {
+		const key = getTaskTypeKey();
+		return key === "ctfd" || key === "yandex_contest";
 	};
 
 	const getTaskIcon = () => {
@@ -513,7 +668,10 @@ export function TaskPlayer({
 			case "FileUpload":
 				return <Upload className={common} />;
 			case "CTFd":
+			case "ctfd":
 				return <Flag className={common} />;
+			case "YandexContest":
+				return <Code2 className={common} />;
 			default:
 				return <ListChecks className={common} />;
 		}
@@ -959,8 +1117,11 @@ export function TaskPlayer({
 							})}
 						</div>
 					)}
+					{getTaskTypeKey() === "yandex_contest" ? (
+						<YaContestAccountCard enabled />
+					) : null}
 					<div
-						className={`flex items-center gap-3 ${getTaskTypeKey() === "ctfd" ? "justify-between" : "justify-end"}`}
+						className={`flex items-center gap-3 ${isExternalTask() ? "justify-between" : "justify-end"}`}
 					>
 						{getTaskTypeKey() === "ctfd" && typeof cfg?.task_id === "number" ? (
 							<a
@@ -973,7 +1134,25 @@ export function TaskPlayer({
 								<ExternalLink className="ml-1 h-4 w-4" />
 							</a>
 						) : null}
-						{getTaskTypeKey() === "ctfd" ? (
+						{getTaskTypeKey() === "yandex_contest" &&
+						typeof cfg?.contest_id === "number" &&
+						typeof cfg?.problem_alias === "string" ? (
+							<a
+								href={getYandexContestProblemUrl(
+									cfg.contest_id,
+									cfg.problem_alias,
+								)}
+								target="_blank"
+								rel="noreferrer"
+								className="flex h-10 items-center rounded-md bg-red-600 px-2 text-white hover:bg-red-700 sm:px-3"
+							>
+								<span>
+									{t("open_in_yandex_contest") || "Open in Yandex Contest"}
+								</span>
+								<ExternalLink className="ml-1 h-4 w-4" />
+							</a>
+						) : null}
+						{isExternalTask() ? (
 							<Button
 								className="bg-red-600 px-2 text-white hover:bg-red-700 sm:px-3"
 								title={
@@ -1081,6 +1260,17 @@ export function TaskPlayer({
 												normalized === "No linked CTFd account found"
 											) {
 												message = t("ctfd_error_no_account");
+											} else if (
+												normalized ===
+													"No accepted solution for this problem during the exam yet" ||
+												normalized ===
+													"No accepted solution for this problem yet"
+											) {
+												message = t("yandex_contest_error_not_solved");
+											} else if (
+												normalized.startsWith("Get your Yandex Contest account")
+											) {
+												message = t("yandex_contest_error_no_account");
 											}
 										}
 
@@ -1126,7 +1316,7 @@ export function TaskPlayer({
 							</Button>
 						)}
 					</div>
-					{getTaskTypeKey() === "ctfd" ? (
+					{isExternalTask() ? (
 						ctfdSuccess ? (
 							<div className="mt-2 flex items-start gap-2 rounded-md border border-green-700 bg-green-950/30 p-2 text-green-300 text-sm">
 								<CheckCircle className="mt-0.5 h-4 w-4 text-green-400" />

@@ -5018,10 +5018,248 @@
 					}
 				]
 			}
+		},
+		"/yacontest/account": {
+			"get": {
+				"tags": ["Yandex Contest"],
+				"summary": "Get the caller's Yandex Contest account, handing out a free one from the pool on first request.",
+				"operationId": "get_account",
+				"responses": {
+					"200": {
+						"description": "Assigned Yandex Contest account",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/YaContestAccountDTO"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "No auth data found"
+					},
+					"404": {
+						"description": "No free Yandex Contest accounts left"
+					}
+				},
+				"security": [
+					{
+						"BearerAuth": []
+					}
+				]
+			}
+		},
+		"/yacontest/accounts": {
+			"get": {
+				"tags": ["Yandex Contest"],
+				"summary": "List the pool of Yandex Contest accounts. Admin only.",
+				"operationId": "list_accounts",
+				"parameters": [
+					{
+						"name": "limit",
+						"in": "query",
+						"description": "Page size (1..=500)",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"format": "int64"
+						}
+					},
+					{
+						"name": "offset",
+						"in": "query",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"format": "int64"
+						}
+					},
+					{
+						"name": "assigned",
+						"in": "query",
+						"description": "true - only assigned, false - only free",
+						"required": false,
+						"schema": {
+							"type": "boolean"
+						}
+					},
+					{
+						"name": "search",
+						"in": "query",
+						"description": "Substring match on login, user email or name",
+						"required": false,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Page of accounts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/YaContestAccountsPageDTO"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid query"
+					},
+					"401": {
+						"description": "No auth data found"
+					},
+					"403": {
+						"description": "Only admins can manage Yandex Contest accounts"
+					}
+				},
+				"security": [
+					{
+						"BearerAuth": []
+					}
+				]
+			}
+		},
+		"/yacontest/accounts/import": {
+			"post": {
+				"tags": ["Yandex Contest"],
+				"summary": "Import the logins/passwords file exported from Yandex Contest. Existing logins get their\npasswords updated. Admin only.",
+				"operationId": "import_accounts",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ImportYaContestAccountsRequestDTO"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"description": "Accounts imported",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ImportYaContestAccountsResponseDTO"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Malformed file"
+					},
+					"401": {
+						"description": "No auth data found"
+					},
+					"403": {
+						"description": "Only admins can manage Yandex Contest accounts"
+					}
+				},
+				"security": [
+					{
+						"BearerAuth": []
+					}
+				]
+			}
+		},
+		"/yacontest/accounts/{login}/assignment": {
+			"put": {
+				"tags": ["Yandex Contest"],
+				"summary": "Assign an account to a user manually. Admin only.",
+				"operationId": "assign_account",
+				"parameters": [
+					{
+						"name": "login",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/AssignYaContestAccountRequestDTO"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"204": {
+						"description": "Account assigned"
+					},
+					"401": {
+						"description": "No auth data found"
+					},
+					"403": {
+						"description": "Only admins can manage Yandex Contest accounts"
+					},
+					"404": {
+						"description": "Account or user not found"
+					},
+					"409": {
+						"description": "Account is taken or the user already has another account"
+					}
+				},
+				"security": [
+					{
+						"BearerAuth": []
+					}
+				]
+			},
+			"delete": {
+				"tags": ["Yandex Contest"],
+				"summary": "Release an account back to the pool. Admin only.",
+				"operationId": "unassign_account",
+				"parameters": [
+					{
+						"name": "login",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "Account released"
+					},
+					"401": {
+						"description": "No auth data found"
+					},
+					"403": {
+						"description": "Only admins can manage Yandex Contest accounts"
+					},
+					"404": {
+						"description": "Account not found"
+					}
+				},
+				"security": [
+					{
+						"BearerAuth": []
+					}
+				]
+			}
 		}
 	},
 	"components": {
 		"schemas": {
+			"AssignYaContestAccountRequestDTO": {
+				"type": "object",
+				"required": ["user_id"],
+				"properties": {
+					"user_id": {
+						"type": "string",
+						"format": "uuid"
+					}
+				}
+			},
 			"AttachmentDTO": {
 				"type": "object",
 				"description": "Additional material attached to a lecture or a task.",
@@ -6140,6 +6378,38 @@
 					"type": "string"
 				}
 			},
+			"ImportYaContestAccountsRequestDTO": {
+				"type": "object",
+				"required": ["content"],
+				"properties": {
+					"content": {
+						"type": "string",
+						"description": "Raw content of the logins/passwords file exported from Yandex Contest"
+					}
+				}
+			},
+			"ImportYaContestAccountsResponseDTO": {
+				"type": "object",
+				"required": ["imported", "updated", "total", "free"],
+				"properties": {
+					"free": {
+						"type": "integer",
+						"format": "int64"
+					},
+					"imported": {
+						"type": "integer",
+						"format": "int64"
+					},
+					"total": {
+						"type": "integer",
+						"format": "int64"
+					},
+					"updated": {
+						"type": "integer",
+						"format": "int64"
+					}
+				}
+			},
 			"LeaderboardEntryDTO": {
 				"type": "object",
 				"description": "One ranked participant in a course leaderboard.",
@@ -6592,6 +6862,24 @@
 								"minimum": 0
 							}
 						}
+					},
+					{
+						"type": "object",
+						"required": ["contest_id", "problem_alias", "name"],
+						"properties": {
+							"contest_id": {
+								"type": "integer",
+								"format": "u-int64",
+								"minimum": 0
+							},
+							"name": {
+								"type": "string",
+								"enum": ["yandex_contest"]
+							},
+							"problem_alias": {
+								"type": "string"
+							}
+						}
 					}
 				]
 			},
@@ -7021,6 +7309,17 @@
 								"enum": ["ctfd"]
 							}
 						}
+					},
+					{
+						"type": "object",
+						"description": "Marker that the problem is solved in Yandex Contest (checked server-side)",
+						"required": ["name"],
+						"properties": {
+							"name": {
+								"type": "string",
+								"enum": ["yandex_contest"]
+							}
+						}
 					}
 				]
 			},
@@ -7196,6 +7495,24 @@
 								"minimum": 0
 							}
 						}
+					},
+					{
+						"type": "object",
+						"required": ["contest_id", "problem_alias", "name"],
+						"properties": {
+							"contest_id": {
+								"type": "integer",
+								"format": "u-int64",
+								"minimum": 0
+							},
+							"name": {
+								"type": "string",
+								"enum": ["yandex_contest"]
+							},
+							"problem_alias": {
+								"type": "string"
+							}
+						}
 					}
 				]
 			},
@@ -7274,7 +7591,8 @@
 					"LongText",
 					"Ordering",
 					"FileUpload",
-					"ctfd"
+					"ctfd",
+					"YandexContest"
 				]
 			},
 			"TaskVerdict": {
@@ -7832,6 +8150,75 @@
 				"properties": {
 					"token": {
 						"type": "string"
+					}
+				}
+			},
+			"YaContestAccountAdminDTO": {
+				"type": "object",
+				"required": ["login", "password"],
+				"properties": {
+					"assigned_at": {
+						"type": ["string", "null"],
+						"format": "date-time"
+					},
+					"login": {
+						"type": "string"
+					},
+					"password": {
+						"type": "string"
+					},
+					"user_email": {
+						"type": ["string", "null"]
+					},
+					"user_id": {
+						"type": ["string", "null"],
+						"format": "uuid"
+					},
+					"user_name": {
+						"type": ["string", "null"],
+						"description": "Full name of the assigned user, or their username if the name is not set"
+					}
+				}
+			},
+			"YaContestAccountDTO": {
+				"type": "object",
+				"description": "Credentials of the internal Yandex Contest user assigned to the caller.",
+				"required": ["login", "password", "login_url"],
+				"properties": {
+					"login": {
+						"type": "string"
+					},
+					"login_url": {
+						"type": "string",
+						"description": "Where to sign in with these credentials"
+					},
+					"password": {
+						"type": "string"
+					}
+				}
+			},
+			"YaContestAccountsPageDTO": {
+				"type": "object",
+				"description": "A page of the pool. `total` and `free` describe the whole pool,\n`matched` is the number of accounts matching the filters (for pagination).",
+				"required": ["total", "free", "matched", "items"],
+				"properties": {
+					"free": {
+						"type": "integer",
+						"format": "int64"
+					},
+					"items": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/YaContestAccountAdminDTO"
+						}
+					},
+					"matched": {
+						"type": "integer",
+						"format": "int64"
+					},
+					"total": {
+						"type": "integer",
+						"format": "int64"
 					}
 				}
 			}

@@ -11,6 +11,7 @@ use crate::{
         rating::service::RatingService, refresh_token::service::RefreshTokenService,
         report::service::ReportService, sso::service::SsoService, task::service::TaskService,
         topics::service::TopicService, video::service::VideoService,
+        yacontest::service::YaContestService,
     },
     infrastructure::{email::EmailService, jwt::JWT, sso_keys::SsoKeys},
 };
@@ -18,7 +19,7 @@ use crate::{
 #[allow(dead_code)]
 pub struct DummyRepository;
 
-#[allow(dead_code)]
+#[allow(dead_code, clippy::too_many_lines)] // plain service wiring
 pub fn save_openapi() {
     let client = reqwest::Client::new();
     let config = Config {
@@ -41,6 +42,12 @@ pub fn save_openapi() {
         client.clone(),
         config.ctfd_token.clone(),
     );
+    let yacontest = YaContestService::new(
+        dummy.clone(),
+        client.clone(),
+        config.yacontest_token.clone(),
+        config.yacontest_tz,
+    );
     let basic_auth = BasicAuthService::new(dummy.clone(), dummy.clone(), email);
     let course = CourseService::new(dummy.clone(), account.clone());
     let topic = TopicService::new(dummy.clone(), course.clone());
@@ -49,12 +56,23 @@ pub fn save_openapi() {
         client.clone(),
         config.ctfd_token.clone(),
         topic.clone(),
+        yacontest.clone(),
     );
     let lecture = LectureService::new(dummy.clone(), topic.clone());
     let oauth = OAuthService::new(dummy.clone(), dummy.clone());
     let refresh_token = RefreshTokenService::new(dummy.clone(), jwt.clone());
-    let task = TaskService::new(dummy.clone(), client.clone(), config.ctfd_token.clone());
-    let practice = PracticeService::new(dummy.clone(), task.clone(), topic.clone());
+    let task = TaskService::new(
+        dummy.clone(),
+        client.clone(),
+        config.ctfd_token.clone(),
+        yacontest.clone(),
+    );
+    let practice = PracticeService::new(
+        dummy.clone(),
+        task.clone(),
+        topic.clone(),
+        yacontest.clone(),
+    );
     let report = ReportService::new(exam.clone(), dummy.clone());
     let rating = RatingService::new(course.clone(), dummy.clone());
     let video = VideoService::new(dummy.clone(), config.channel_id.clone(), dummy.clone())
@@ -94,6 +112,7 @@ pub fn save_openapi() {
         task,
         topic,
         video,
+        yacontest,
     };
 
     let (_, api) = generate_router(&jwt, client, config, services)

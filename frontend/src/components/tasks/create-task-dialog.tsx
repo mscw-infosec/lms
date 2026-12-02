@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
+import { parseYandexContestUrl } from "@/lib/utils";
 import { Loader2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -88,6 +89,17 @@ export default function CreateTaskDialog({
 	const [fuMaxSize, setFuMaxSize] = useState<number>(10);
 
 	const [ctfdTaskId, setCtfdTaskId] = useState<number>(0);
+
+	const [ycContestId, setYcContestId] = useState<number>(0);
+	const [ycAlias, setYcAlias] = useState<string>("");
+	const isExternal = taskType === "ctfd" || taskType === "YandexContest";
+
+	function handleYcLink(value: string) {
+		const parsed = parseYandexContestUrl(value);
+		if (!parsed) return;
+		setYcContestId(parsed.contestId);
+		if (parsed.problemAlias) setYcAlias(parsed.problemAlias);
+	}
 
 	const scOptionsCount = scOptions
 		.split("\n")
@@ -232,8 +244,17 @@ export default function CreateTaskDialog({
 					};
 					break;
 				}
+				case "YandexContest": {
+					config = {
+						name: "yandex_contest",
+						contest_id: ycContestId,
+						problem_alias: ycAlias.trim(),
+					};
+					break;
+				}
 			}
-			const payloadTitle = taskType === "ctfd" ? "ctfd" : title;
+			// title of external tasks is filled in by the backend
+			const payloadTitle = isExternal ? taskType : title;
 			const payloadDescription =
 				taskType === "ctfd" ? "ctfd" : description ? description : null;
 			const payload: UpsertTaskRequestDTO = {
@@ -283,6 +304,8 @@ export default function CreateTaskDialog({
 			setOrdOrder("");
 			setFuMaxSize(10);
 			setCtfdTaskId(0);
+			setYcContestId(0);
+			setYcAlias("");
 		} finally {
 			setSubmitting(false);
 		}
@@ -307,7 +330,7 @@ export default function CreateTaskDialog({
 							onChange={(e) => setTitle(e.target.value)}
 							placeholder={t("title_placeholder") ?? "Title..."}
 							className="mt-1 border-slate-700 bg-slate-800 text-white"
-							disabled={taskType === "ctfd"}
+							disabled={isExternal}
 						/>
 					</div>
 
@@ -379,6 +402,11 @@ export default function CreateTaskDialog({
 									)}
 									{typeAllowed("ctfd") && (
 										<SelectItem value="ctfd">CTFd</SelectItem>
+									)}
+									{typeAllowed("YandexContest") && (
+										<SelectItem value="YandexContest">
+											{t("yandex_contest") || "Yandex Contest"}
+										</SelectItem>
 									)}
 								</SelectContent>
 							</Select>
@@ -652,6 +680,50 @@ export default function CreateTaskDialog({
 						</div>
 					)}
 
+					{taskType === "YandexContest" && (
+						<div className="space-y-3">
+							<div>
+								<Label className="text-slate-300">
+									{t("yandex_contest_link") || "Problem link"}
+								</Label>
+								<Input
+									onChange={(e) => handleYcLink(e.target.value)}
+									placeholder="https://contest.yandex.ru/contest/12345/problems/A/"
+									className="mt-1 border-slate-700 bg-slate-800 text-white"
+								/>
+							</div>
+							<div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+								<div>
+									<Label className="text-slate-300">
+										{t("yandex_contest_id") || "Contest id"}
+									</Label>
+									<Input
+										type="number"
+										min={0}
+										value={ycContestId}
+										onChange={(e) => setYcContestId(Number(e.target.value))}
+										className="mt-1 border-slate-700 bg-slate-800 text-white"
+									/>
+								</div>
+								<div>
+									<Label className="text-slate-300">
+										{t("yandex_contest_alias") || "Problem alias"}
+									</Label>
+									<Input
+										value={ycAlias}
+										onChange={(e) => setYcAlias(e.target.value)}
+										placeholder="A"
+										className="mt-1 border-slate-700 bg-slate-800 text-white"
+									/>
+								</div>
+							</div>
+							<p className="text-slate-400 text-xs">
+								{t("yandex_contest_help") ||
+									"Solved when the student has an accepted submission. In exams only submissions made between the exam start and end count."}
+							</p>
+						</div>
+					)}
+
 					<PendingAttachmentsField files={files} onChange={setFiles} />
 				</div>
 
@@ -668,7 +740,11 @@ export default function CreateTaskDialog({
 						onClick={handleCreate}
 						disabled={
 							submitting ||
-							(taskType !== "ctfd" && !title) ||
+							(!isExternal && !title) ||
+							(taskType === "YandexContest" &&
+								(!Number.isFinite(ycContestId) ||
+									ycContestId <= 0 ||
+									!ycAlias.trim())) ||
 							(taskType === "ctfd" &&
 								(!Number.isFinite(ctfdTaskId) || ctfdTaskId <= 0)) ||
 							(taskType === "SingleChoice" &&

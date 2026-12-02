@@ -13,3 +13,4 @@ pub mod sso;
 pub mod task;
 pub mod topics;
 pub mod video;
+pub mod yacontest;

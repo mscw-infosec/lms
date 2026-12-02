@@ -838,6 +838,11 @@ export default function AttemptsAdminPage() {
 																				<div className="text-slate-200 text-sm">
 																					CTFd task. Check platform.
 																				</div>
+																			) : ans.name === "yandex_contest" ? (
+																				<div className="text-slate-200 text-sm">
+																					Yandex Contest problem solved during
+																					the exam.
+																				</div>
 																			) : (
 																				<div className="text-slate-400 text-sm">
 																					Unsupported answer

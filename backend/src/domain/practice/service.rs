@@ -6,6 +6,8 @@ use crate::domain::practice::repository::PracticeRepository;
 use crate::domain::task::model::{Task, TaskAnswer, TaskConfig, TaskSolution};
 use crate::domain::task::service::TaskService;
 use crate::domain::topics::service::TopicService;
+use crate::domain::yacontest::model::SolveWindow;
+use crate::domain::yacontest::service::YaContestService;
 use crate::dto::practice::{CreatePracticeRequestDTO, UpdatePracticeRequestDTO};
 use crate::dto::task::{TaskVerdict, UpsertTaskRequestDTO};
 use crate::errors::{LMSError, Result};
@@ -19,6 +21,7 @@ pub struct PracticeService {
     repo: repo!(PracticeRepository),
     task_service: TaskService,
     topic_service: TopicService,
+    yacontest: YaContestService,
 }
 
 impl PracticeService {
@@ -26,11 +29,13 @@ impl PracticeService {
         repo: repo!(PracticeRepository),
         task_service: TaskService,
         topic_service: TopicService,
+        yacontest: YaContestService,
     ) -> Self {
         Self {
             repo,
             task_service,
             topic_service,
+            yacontest,
         }
     }
 
@@ -40,7 +45,8 @@ impl PracticeService {
         match config {
             TaskConfig::SingleChoice { .. }
             | TaskConfig::MultipleChoice { .. }
-            | TaskConfig::Ordering { .. } => true,
+            | TaskConfig::Ordering { .. }
+            | TaskConfig::YandexContest { .. } => true,
             TaskConfig::ShortText { auto_grade, .. } => *auto_grade,
             TaskConfig::LongText { .. }
             | TaskConfig::FileUpload { .. }
@@ -222,6 +228,20 @@ impl PracticeService {
 
         let task = self.task_service.get_task(task_id).await?;
         task.validate_answer(&answer)?;
+        // in practice any accepted submission counts, whenever it was sent
+        if let TaskConfig::YandexContest {
+            contest_id,
+            problem_alias,
+        } = &task.configuration
+            && !self
+                .yacontest
+                .is_solved(user, *contest_id, problem_alias, SolveWindow::default())
+                .await?
+        {
+            return Err(LMSError::ShitHappened(
+                "No accepted solution for this problem yet".to_string(),
+            ));
+        }
         let verdict = task.grade(&answer);
         let solved = matches!(verdict, TaskVerdict::FullScore { .. });
         let solution = if solved { task.solution() } else { None };

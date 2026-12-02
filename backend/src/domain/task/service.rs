@@ -1,5 +1,6 @@
 use crate::domain::exam::model::Exam;
 use crate::domain::task::model::{CtfdTaskResponse, Task, TaskConfig};
+use crate::domain::yacontest::service::YaContestService;
 use crate::dto::task::UpsertTaskRequestDTO;
 use crate::errors::{LMSError, Result};
 use crate::utils::send_and_parse;
@@ -14,6 +15,7 @@ pub struct TaskService {
     repo: repo!(TaskRepository),
     http_client: reqwest::Client,
     ctfd_token: String,
+    yacontest: YaContestService,
 }
 
 impl TaskService {
@@ -21,23 +23,44 @@ impl TaskService {
         repo: repo!(TaskRepository),
         http_client: reqwest::Client,
         ctfd_token: String,
+        yacontest: YaContestService,
     ) -> Self {
         Self {
             repo,
             http_client,
             ctfd_token,
+            yacontest,
         }
     }
 
-    pub async fn create_task(&self, mut task: UpsertTaskRequestDTO) -> Result<Task> {
-        if let TaskConfig::CTFd { task_id } = task.configuration {
-            let ctfd_task = self.get_ctfd_task_data(task_id).await?;
-            if !ctfd_task.success {
-                return Err(LMSError::NotFound("CTFd task not found".to_string()));
+    /// Pulls title (and description for `CTFd`) of tasks hosted on external platforms.
+    async fn fill_external_data(&self, task: &mut UpsertTaskRequestDTO) -> Result<()> {
+        match &task.configuration {
+            TaskConfig::CTFd { task_id } => {
+                let ctfd_task = self.get_ctfd_task_data(*task_id).await?;
+                if !ctfd_task.success {
+                    return Err(LMSError::NotFound("CTFd task not found".to_string()));
+                }
+                task.title = ctfd_task.data.name;
+                task.description = Some(ctfd_task.data.description);
             }
-            task.title = ctfd_task.data.name;
-            task.description = Some(ctfd_task.data.description);
+            TaskConfig::YandexContest {
+                contest_id,
+                problem_alias,
+            } => {
+                let problem = self
+                    .yacontest
+                    .get_problem(*contest_id, problem_alias)
+                    .await?;
+                task.title = problem.name.chars().take(50).collect();
+            }
+            _ => {}
         }
+        Ok(())
+    }
+
+    pub async fn create_task(&self, mut task: UpsertTaskRequestDTO) -> Result<Task> {
+        self.fill_external_data(&mut task).await?;
         self.repo.create(task).await
     }
 
@@ -74,14 +97,7 @@ impl TaskService {
         task_id: i32,
         mut task_data: UpsertTaskRequestDTO,
     ) -> Result<Task> {
-        if let TaskConfig::CTFd { task_id } = task_data.configuration {
-            let ctfd_task = self.get_ctfd_task_data(task_id).await?;
-            if !ctfd_task.success {
-                return Err(LMSError::NotFound("CTFd task not found".to_string()));
-            }
-            task_data.title = ctfd_task.data.name;
-            task_data.description = Some(ctfd_task.data.description);
-        }
+        self.fill_external_data(&mut task_data).await?;
         self.repo.update_task(task_id, task_data).await
     }
 

@@ -23,6 +23,7 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { parseYandexContestUrl } from "@/lib/utils";
 import { Loader2 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -93,6 +94,16 @@ export default function EditTaskDialog({
 
 	const [ctfdTaskId, setCtfdTaskId] = useState<number>(0);
 
+	const [ycContestId, setYcContestId] = useState<number>(0);
+	const [ycAlias, setYcAlias] = useState<string>("");
+
+	function handleYcLink(value: string) {
+		const parsed = parseYandexContestUrl(value);
+		if (!parsed) return;
+		setYcContestId(parsed.contestId);
+		if (parsed.problemAlias) setYcAlias(parsed.problemAlias);
+	}
+
 	const scOptionsCount = scOptions
 		.split("\n")
 		.map((s) => s.trim())
@@ -123,6 +134,8 @@ export default function EditTaskDialog({
 			items?: unknown;
 			max_size?: unknown;
 			task_id?: unknown;
+			contest_id?: unknown;
+			problem_alias?: unknown;
 			case_sensitive?: unknown;
 		};
 		const cfg = task.configuration as unknown as LooseCfg;
@@ -206,6 +219,16 @@ export default function EditTaskDialog({
 			case "ctfd":
 				setCtfdTaskId(
 					typeof cfg.task_id === "number" ? (cfg.task_id as number) : 0,
+				);
+				break;
+			case "YandexContest":
+				setYcContestId(
+					typeof cfg.contest_id === "number" ? (cfg.contest_id as number) : 0,
+				);
+				setYcAlias(
+					typeof cfg.problem_alias === "string"
+						? (cfg.problem_alias as string)
+						: "",
 				);
 				break;
 		}
@@ -327,6 +350,14 @@ export default function EditTaskDialog({
 				}
 				case "ctfd": {
 					config = { name: "ctfd", task_id: ctfdTaskId };
+					break;
+				}
+				case "YandexContest": {
+					config = {
+						name: "yandex_contest",
+						contest_id: ycContestId,
+						problem_alias: ycAlias.trim(),
+					};
 					break;
 				}
 			}
@@ -641,6 +672,45 @@ export default function EditTaskDialog({
 						</div>
 					)}
 
+					{taskType === "YandexContest" && (
+						<div className="space-y-3">
+							<div>
+								<Label className="text-slate-300">
+									{t("yandex_contest_link") || "Problem link"}
+								</Label>
+								<Input
+									onChange={(e) => handleYcLink(e.target.value)}
+									placeholder="https://contest.yandex.ru/contest/12345/problems/A/"
+									className="mt-1 border-slate-700 bg-slate-800 text-white"
+								/>
+							</div>
+							<div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+								<div>
+									<Label className="text-slate-300">
+										{t("yandex_contest_id") || "Contest id"}
+									</Label>
+									<Input
+										type="number"
+										min={0}
+										value={ycContestId}
+										onChange={(e) => setYcContestId(Number(e.target.value))}
+										className="mt-1 border-slate-700 bg-slate-800 text-white"
+									/>
+								</div>
+								<div>
+									<Label className="text-slate-300">
+										{t("yandex_contest_alias") || "Problem alias"}
+									</Label>
+									<Input
+										value={ycAlias}
+										onChange={(e) => setYcAlias(e.target.value)}
+										className="mt-1 border-slate-700 bg-slate-800 text-white"
+									/>
+								</div>
+							</div>
+						</div>
+					)}
+
 					<AttachmentList owner={{ kind: "task", id: task.id }} editable />
 				</div>
 
@@ -657,6 +727,10 @@ export default function EditTaskDialog({
 						onClick={handleSave}
 						disabled={
 							submitting ||
+							(taskType === "YandexContest" &&
+								(!Number.isFinite(ycContestId) ||
+									ycContestId <= 0 ||
+									!ycAlias.trim())) ||
 							(taskType === "SingleChoice" &&
 								(scCorrectInput.trim() === "" ||
 									!Number.isFinite(parsedScCorrect) ||

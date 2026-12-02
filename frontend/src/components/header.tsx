@@ -9,7 +9,7 @@ import {
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useUserStore } from "@/store/user";
-import { KeyRound, Shield, Users } from "lucide-react";
+import { Code2, KeyRound, Shield, Users } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -72,6 +72,19 @@ export function Header({ onLogin, onRegister: _onRegister }: HeaderProps) {
 									<KeyRound className="h-4 w-4 sm:mr-2" />
 									<span className="hidden sm:inline">
 										{t("sso_admin_title") ?? "Single sign-on"}
+									</span>
+								</Button>
+							</Link>
+							<Link href="/admin/yacontest">
+								<Button
+									variant="outline"
+									size="sm"
+									className="border-slate-700 bg-transparent px-2 text-slate-300 hover:bg-slate-800 sm:px-4"
+									title={t("yandex_contest") ?? "Yandex Contest"}
+								>
+									<Code2 className="h-4 w-4 sm:mr-2" />
+									<span className="hidden sm:inline">
+										{t("yandex_contest") ?? "Yandex Contest"}
 									</span>
 								</Button>
 							</Link>
