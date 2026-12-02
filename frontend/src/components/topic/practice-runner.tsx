@@ -109,6 +109,18 @@ export default function PracticeRunner({
 		}
 	};
 
+	// Yandex Contest tasks: the backend checks for an accepted submission
+	const handleExternalSync = async (
+		task: PracticeDetailDTO["tasks"][number]["task"],
+	) => {
+		const res = await submitPractice(task.id, { name: "yandex_contest" });
+		setResults((prev) => ({ ...prev, [task.id]: res }));
+		await queryClient.invalidateQueries({
+			queryKey:
+				topicId != null ? ["topic-practices", topicId] : ["topic-practices"],
+		});
+	};
+
 	if (query.isLoading) {
 		return (
 			<Card className="border-slate-800 bg-slate-900">
@@ -184,6 +196,7 @@ export default function PracticeRunner({
 									latestAnswer.current[item.task.id] = payload;
 								}}
 								onComplete={() => handleSubmit(item.task)}
+								onCtfdSync={() => handleExternalSync(item.task)}
 								onNext={() => {}}
 							/>
 

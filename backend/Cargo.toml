@@ -56,6 +56,7 @@ uuid = { version = "1.16.0", features = ["serde", "v4"] }
 validator = { version = "0.20.0", features = ["derive"] }
 yandex-cloud = "2025.4.14"
 rust_xlsxwriter = "0.96.0"
+chrono-tz = "0.10.4"
 
 [profile.release]
 lto = "fat"

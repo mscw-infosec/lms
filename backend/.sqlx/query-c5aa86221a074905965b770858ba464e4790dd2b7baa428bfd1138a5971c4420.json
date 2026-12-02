@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                UPDATE yacontest_accounts\n                SET user_id = $1, assigned_at = now()\n                WHERE user_id IS NULL\n                  AND login = (\n                    SELECT login\n                    FROM yacontest_accounts\n                    WHERE user_id IS NULL\n                    ORDER BY created_at, length(login), login\n                    FOR UPDATE SKIP LOCKED\n                    LIMIT 1\n                  )\n                RETURNING login, password\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "login",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "password",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "c5aa86221a074905965b770858ba464e4790dd2b7baa428bfd1138a5971c4420"
+}

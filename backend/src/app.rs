@@ -11,6 +11,7 @@ use crate::{
         rating::service::RatingService, refresh_token::service::RefreshTokenService,
         report::service::ReportService, sso::service::SsoService, task::service::TaskService,
         topics::service::TopicService, video::service::VideoService,
+        yacontest::service::YaContestService,
     },
     errors::Result,
     infrastructure::{captcha::SmartCaptchaService, jwt::JWT},
@@ -35,6 +36,7 @@ pub struct Services {
     pub task: TaskService,
     pub topic: TopicService,
     pub video: VideoService,
+    pub yacontest: YaContestService,
 }
 
 pub fn generate_router(
@@ -125,6 +127,10 @@ pub fn generate_router(
         )
         .nest("/rating", api::rating::configure(svcs.rating, jwt.clone()))
         .nest("/report", api::report::configure(svcs.report, jwt.clone()))
+        .nest(
+            "/yacontest",
+            api::yacontest::configure(svcs.yacontest, jwt.clone()),
+        )
         .nest(
             "/topics",
             api::topics::configure(svcs.topic, svcs.account, jwt.clone()),

@@ -97,6 +97,14 @@ impl From<TaskConfig> for PublicTaskConfig {
             TaskConfig::FileUpload { max_size } => Self::FileUpload { max_size },
 
             TaskConfig::CTFd { task_id } => Self::CTFd { task_id },
+
+            TaskConfig::YandexContest {
+                contest_id,
+                problem_alias,
+            } => Self::YandexContest {
+                contest_id,
+                problem_alias,
+            },
         }
     }
 }

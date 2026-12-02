@@ -2,10 +2,12 @@ use crate::domain::account::model::UserRole;
 use crate::domain::exam::model::{Exam, ExamEntity, ExamExtendedEntity, ExamType, TextEntity};
 use crate::domain::exam::repository::ExamRepository;
 use crate::domain::task::model::{
-    CtfdMetadataResponse, CtfdUsersReponse, TaskAnswer, TaskConfig, TaskType,
+    CtfdMetadataResponse, CtfdUsersReponse, Task, TaskAnswer, TaskConfig, TaskType,
 };
 use crate::domain::task::service::CTFD_API_URL;
 use crate::domain::topics::service::TopicService;
+use crate::domain::yacontest::model::SolveWindow;
+use crate::domain::yacontest::service::YaContestService;
 use crate::dto::exam::{ExamAttempt, ScoringData, UpsertExamRequestDTO};
 use crate::dto::task::TaskVerdict;
 use crate::errors::{LMSError, Result};
@@ -24,6 +26,7 @@ pub struct ExamService {
     http_client: reqwest::Client,
     ctfd_token: String,
     topic_service: TopicService,
+    yacontest: YaContestService,
 }
 
 impl ExamService {
@@ -32,12 +35,14 @@ impl ExamService {
         http_client: reqwest::Client,
         ctfd_token: String,
         topic_service: TopicService,
+        yacontest: YaContestService,
     ) -> Self {
         Self {
             repo,
             http_client,
             ctfd_token,
             topic_service,
+            yacontest,
         }
     }
 
@@ -362,6 +367,30 @@ impl ExamService {
                     ));
                 }
             }
+            if let (
+                TaskConfig::YandexContest {
+                    contest_id,
+                    problem_alias,
+                },
+                TaskAnswer::YandexContest,
+            ) = (&task.configuration, &user_answer)
+            {
+                let exam = self.repo.get(exam_id).await?;
+                let solved = self
+                    .yacontest
+                    .is_solved(
+                        user_id,
+                        *contest_id,
+                        problem_alias,
+                        Self::solve_window(&exam),
+                    )
+                    .await?;
+                if !solved {
+                    return Err(LMSError::ShitHappened(
+                        "No accepted solution for this problem during the exam yet".to_string(),
+                    ));
+                }
+            }
             self.repo
                 .modify_attempt(exam_id, user_id, task_id, user_answer)
                 .await
@@ -411,6 +440,8 @@ impl ExamService {
                 }
             }
         }
+        self.sync_yacontest_answers(&mut attempt, &exam, &tasks)
+            .await?;
         for (task_id, user_answer) in attempt.answer_data.answers.clone() {
             let task = tasks
                 .iter()
@@ -429,6 +460,57 @@ impl ExamService {
             .await?;
 
         Ok(scoring_data)
+    }
+
+    /// Accepted Yandex Contest submissions count only within the exam's time span.
+    const fn solve_window(exam: &Exam) -> SolveWindow {
+        SolveWindow {
+            from: exam.starts_at,
+            to: exam.ends_at,
+        }
+    }
+
+    /// Marks Yandex Contest tasks solved during the exam as answered.
+    /// Problems of the same contest are checked with a single set of requests.
+    #[allow(clippy::cast_sign_loss, clippy::cast_possible_truncation)]
+    async fn sync_yacontest_answers(
+        &self,
+        attempt: &mut ExamAttempt,
+        exam: &Exam,
+        tasks: &[&Task],
+    ) -> Result<()> {
+        let mut by_contest: HashMap<u64, Vec<(i64, &str)>> = HashMap::new();
+        for task in tasks {
+            if let TaskConfig::YandexContest {
+                contest_id,
+                problem_alias,
+            } = &task.configuration
+            {
+                by_contest
+                    .entry(*contest_id)
+                    .or_default()
+                    .push((task.id, problem_alias.as_str()));
+            }
+        }
+        // without a Yandex Contest account nothing can be solved; don't break scoring of other tasks
+        if by_contest.is_empty() || !self.yacontest.has_account(attempt.user_id).await? {
+            return Ok(());
+        }
+        for (contest_id, contest_tasks) in by_contest {
+            let solved = self
+                .yacontest
+                .solved_problems(attempt.user_id, contest_id, Self::solve_window(exam))
+                .await?;
+            for (task_id, alias) in contest_tasks {
+                if solved.contains(alias) {
+                    attempt
+                        .answer_data
+                        .answers
+                        .insert(task_id as usize, TaskAnswer::YandexContest);
+                }
+            }
+        }
+        Ok(())
     }
 
     pub async fn score_unscored(&self, exam_id: Uuid) -> Result<usize> {

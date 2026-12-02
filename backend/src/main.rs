@@ -29,6 +29,7 @@ use crate::{
         task::service::TaskService,
         topics::service::TopicService,
         video::service::VideoService,
+        yacontest::service::YaContestService,
     },
     infrastructure::{
         db::postgres::{RepositoryPostgres, run_migrations},
@@ -138,6 +139,12 @@ async fn main() -> anyhow::Result<()> {
         client.clone(),
         config.ctfd_token.clone(),
     );
+    let yacontest = YaContestService::new(
+        db_repo.clone(),
+        client.clone(),
+        config.yacontest_token.clone(),
+        config.yacontest_tz,
+    );
     let basic_auth = BasicAuthService::new(db_repo.clone(), rdb_repo.clone(), email.clone());
     let course = CourseService::new(db_repo.clone(), account.clone());
     let topic = TopicService::new(db_repo.clone(), course.clone());
@@ -146,12 +153,23 @@ async fn main() -> anyhow::Result<()> {
         client.clone(),
         config.ctfd_token.clone(),
         topic.clone(),
+        yacontest.clone(),
     );
     let lecture = LectureService::new(db_repo.clone(), topic.clone());
     let oauth = OAuthService::new(db_repo.clone(), s3.clone());
     let refresh_token = RefreshTokenService::new(rdb_repo.clone(), jwt.clone());
-    let task = TaskService::new(db_repo.clone(), client.clone(), config.ctfd_token.clone());
-    let practice = PracticeService::new(db_repo.clone(), task.clone(), topic.clone());
+    let task = TaskService::new(
+        db_repo.clone(),
+        client.clone(),
+        config.ctfd_token.clone(),
+        yacontest.clone(),
+    );
+    let practice = PracticeService::new(
+        db_repo.clone(),
+        task.clone(),
+        topic.clone(),
+        yacontest.clone(),
+    );
     let report = ReportService::new(exam.clone(), db_repo.clone());
     let rating = RatingService::new(course.clone(), db_repo.clone());
     let video = VideoService::new(db_repo.clone(), config.channel_id.clone(), iam)?;
@@ -198,6 +216,7 @@ async fn main() -> anyhow::Result<()> {
         task,
         topic,
         video,
+        yacontest,
     };
 
     let app_router = generate_router(&jwt, client, config, services)?;

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                UPDATE yacontest_accounts\n                SET user_id = NULL, assigned_at = NULL\n                WHERE login = $1\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9084f97155840e2e070253ce977f834084d59dd31578aa8398444f711af9ca6d"
+}

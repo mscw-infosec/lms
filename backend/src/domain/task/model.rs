@@ -34,6 +34,7 @@ pub enum TaskType {
     #[serde(rename = "ctfd")]
     #[sqlx(rename = "ctfd")]
     CTFd,
+    YandexContest,
 }
 
 #[derive(Serialize, Deserialize, ToSchema, Clone)]
@@ -61,6 +62,10 @@ pub enum PublicTaskConfig {
     #[serde(rename = "ctfd")]
     CTFd {
         task_id: usize,
+    },
+    YandexContest {
+        contest_id: u64,
+        problem_alias: String,
     },
 }
 
@@ -98,6 +103,10 @@ pub enum TaskConfig {
     CTFd {
         task_id: usize,
     },
+    YandexContest {
+        contest_id: u64,
+        problem_alias: String,
+    },
 }
 
 pub struct TaskConfigStruct {
@@ -105,6 +114,7 @@ pub struct TaskConfigStruct {
 }
 
 impl TaskConfig {
+    #[allow(clippy::too_many_lines)]
     pub fn validate(&self) -> Result<(), ValidationErrors> {
         let mut errors = ValidationErrors::new();
 
@@ -197,6 +207,21 @@ impl TaskConfig {
                 }
             }
             Self::CTFd { .. } => {} // TODO: go to CTFd to check task
+            Self::YandexContest {
+                contest_id,
+                problem_alias,
+            } => {
+                if *contest_id == 0 {
+                    let mut error = ValidationError::new("invalid_contest_id");
+                    error.message = Some("Contest id must be positive".into());
+                    errors.add("contest_id", error);
+                }
+                if problem_alias.trim().is_empty() {
+                    let mut error = ValidationError::new("empty_problem_alias");
+                    error.message = Some("Problem alias must not be empty".into());
+                    errors.add("problem_alias", error);
+                }
+            }
         }
 
         if errors.is_empty() {
@@ -231,7 +256,8 @@ impl Task {
             | (TaskConfig::MultipleChoice { .. }, TaskAnswer::MultipleChoice { .. })
             | (TaskConfig::Ordering { .. }, TaskAnswer::Ordering { .. })
             | (TaskConfig::FileUpload { .. }, TaskAnswer::FileUpload { .. })
-            | (TaskConfig::CTFd { .. }, TaskAnswer::CTFd) => Ok(()),
+            | (TaskConfig::CTFd { .. }, TaskAnswer::CTFd)
+            | (TaskConfig::YandexContest { .. }, TaskAnswer::YandexContest) => Ok(()),
             _ => Err(LMSError::ShitHappened(
                 "You've sent an answer for another task type".to_string(),
             )),
@@ -376,7 +402,8 @@ impl Task {
             | (TaskAnswer::FileUpload { .. }, TaskConfig::FileUpload { .. }) => {
                 TaskVerdict::OnReview
             }
-            (TaskAnswer::CTFd, TaskConfig::CTFd { .. }) => {
+            (TaskAnswer::CTFd, TaskConfig::CTFd { .. })
+            | (TaskAnswer::YandexContest, TaskConfig::YandexContest { .. }) => {
                 // if answer exists then task is solved
                 TaskVerdict::FullScore {
                     comment: None,
@@ -434,7 +461,8 @@ impl Task {
             }
             TaskConfig::LongText { .. }
             | TaskConfig::FileUpload { .. }
-            | TaskConfig::CTFd { .. } => None,
+            | TaskConfig::CTFd { .. }
+            | TaskConfig::YandexContest { .. } => None,
         }
     }
 }
@@ -477,6 +505,8 @@ pub enum TaskAnswer {
     },
     #[serde(rename = "ctfd")]
     CTFd,
+    /// Marker that the problem is solved in Yandex Contest (checked server-side)
+    YandexContest,
 }
 
 #[derive(Serialize, Deserialize)]

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                UPDATE yacontest_accounts\n                SET user_id = $2, assigned_at = now()\n                WHERE login = $1\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2ef35117a8c2f76425642120fb32a2ee4457fc6be67b7f82361d53cd97499377"
+}

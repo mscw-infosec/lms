@@ -12,3 +12,4 @@ pub mod sso_repo;
 pub mod task_repo;
 pub mod topic_repo;
 pub mod video_repo;
+pub mod yacontest_repo;

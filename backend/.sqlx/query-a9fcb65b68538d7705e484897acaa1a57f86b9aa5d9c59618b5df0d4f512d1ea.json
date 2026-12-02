@@ -32,7 +32,8 @@
                 "long_text",
                 "ordering",
                 "file_upload",
-                "ctfd"
+                "ctfd",
+                "yandex_contest"
               ]
             }
           }
@@ -64,7 +65,8 @@
                 "long_text",
                 "ordering",
                 "file_upload",
-                "ctfd"
+                "ctfd",
+                "yandex_contest"
               ]
             }
           }

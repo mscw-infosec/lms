@@ -53,7 +53,8 @@ impl Modify for CookieAuthAddon {
         (name = "Practice", description = "Endless practice tasks outside of exams"),
         (name = "Report", description = "Dashboards and exam result export (CSV/XLSX)"),
         (name = "Rating", description = "Student scoring across courses, exams and practice (CSV/XLSX)"),
-        (name = "SSO", description = "LMS as an OpenID Connect provider: sign in to other applications with an LMS account")
+        (name = "SSO", description = "LMS as an OpenID Connect provider: sign in to other applications with an LMS account"),
+        (name = "Yandex Contest", description = "Pool of internal Yandex Contest users handed out to students")
     ),
     info(title = "LMS Backend"),
     modifiers(&BearerAuthAddon, &CookieAuthAddon)
