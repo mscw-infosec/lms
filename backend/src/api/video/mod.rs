@@ -7,7 +7,7 @@ use utoipa_axum::routes;
 use utoipa_axum::router::OpenApiRouter;
 
 use crate::{
-    domain::{account::service::AccountService, video::service::VideoService},
+    domain::{lectures::service::LectureService, video::service::VideoService},
     errors::Result,
     infrastructure::jwt::JWT,
 };
@@ -15,18 +15,18 @@ use crate::{
 #[derive(FromRef, Clone)]
 pub struct VideoState {
     pub video_service: VideoService,
-    pub account_service: AccountService,
+    pub lecture_service: LectureService,
     pub jwt: Arc<JWT>,
 }
 
 pub fn configure(
     video_service: VideoService,
-    account_service: AccountService,
+    lecture_service: LectureService,
     jwt: Arc<JWT>,
 ) -> Result<OpenApiRouter> {
     let state = VideoState {
         video_service,
-        account_service,
+        lecture_service,
         jwt,
     };
 

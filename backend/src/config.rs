@@ -51,6 +51,10 @@ pub struct Config {
     pub sso_issuer: String,
 
     pub sso_private_key: String,
+
+    /// Whether to limit auth requests per client address. Turn off if the
+    /// ingress does not pass the real client address in `X-Real-IP`.
+    pub rate_limit_by_ip: bool,
 }
 
 const DEFAULT_ATTACHMENT_MAX_SIZE_MB: usize = 50;
@@ -130,6 +134,8 @@ impl Config {
             sso_issuer: env_opt("SSO_ISSUER")
                 .unwrap_or_else(|| default_issuer(&env("YANDEX_CALLBACK_URL"))),
             sso_private_key: sso_private_key()?,
+
+            rate_limit_by_ip: env_opt("RATE_LIMIT_BY_IP").as_deref() != Some("false"),
         };
 
         if let Err(validation_errors) = config.validate() {

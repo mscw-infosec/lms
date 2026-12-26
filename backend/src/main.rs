@@ -22,6 +22,7 @@ use crate::{
         lectures::service::LectureService,
         oauth::service::OAuthService,
         practice::service::PracticeService,
+        rate_limit::service::RateLimiter,
         rating::service::RatingService,
         refresh_token::service::RefreshTokenService,
         report::service::ReportService,
@@ -38,6 +39,7 @@ use crate::{
         s3::S3Manager,
         sso_keys::SsoKeys,
     },
+    utils::set_secure_cookies,
 };
 
 use axum::http::{
@@ -54,7 +56,7 @@ use tower_http::{
     cors::{AllowCredentials, AllowOrigin, CorsLayer},
     trace::{DefaultMakeSpan, DefaultOnResponse, TraceLayer},
 };
-use tracing::info;
+use tracing::{info, warn};
 use utoipa::OpenApi;
 use utoipa_axum::router::OpenApiRouter;
 
@@ -108,6 +110,13 @@ async fn main() -> anyhow::Result<()> {
     init_tracing();
 
     let config = Config::from_env()?;
+    set_secure_cookies(&config.yandex_callback_url);
+    if config.jwt_secret.len() < 32 {
+        warn!(
+            "JWT_SECRET is shorter than 32 bytes: anyone holding a token can brute-force it \
+             offline and forge an admin session. Use a long random value."
+        );
+    }
     let addr = SocketAddr::from(([0, 0, 0, 0], config.server_port));
 
     let db_repo = Arc::new(RepositoryPostgres::new(&config.database_url).await?);
@@ -154,6 +163,7 @@ async fn main() -> anyhow::Result<()> {
     let practice = PracticeService::new(db_repo.clone(), task.clone(), topic.clone());
     let report = ReportService::new(exam.clone(), db_repo.clone());
     let rating = RatingService::new(course.clone(), db_repo.clone());
+    let rate_limiter = RateLimiter::new(rdb_repo.clone(), config.rate_limit_by_ip);
     let video = VideoService::new(db_repo.clone(), config.channel_id.clone(), iam)?;
     let attachment = AttachmentService::new(
         db_repo.clone(),
@@ -191,6 +201,7 @@ async fn main() -> anyhow::Result<()> {
         lecture,
         oauth,
         practice,
+        rate_limiter,
         rating,
         report,
         refresh_token,
@@ -207,9 +218,10 @@ async fn main() -> anyhow::Result<()> {
         .nest("/api", app_router)
         .layer(CookieManagerLayer::new())
         .layer(
+            // headers carry tokens and cookies, they must not reach the log
             TraceLayer::new_for_http()
-                .make_span_with(DefaultMakeSpan::new().include_headers(true))
-                .on_response(DefaultOnResponse::new().include_headers(true)),
+                .make_span_with(DefaultMakeSpan::new().include_headers(false))
+                .on_response(DefaultOnResponse::new().include_headers(false)),
         )
         .layer(CompressionLayer::new())
         .layer(cors_layer())

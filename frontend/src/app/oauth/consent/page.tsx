@@ -15,6 +15,7 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/components/ui/card";
+import { isSafeCallbackUrl } from "@/lib/safe-redirect";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import "@/lib/i18n";
@@ -61,6 +62,7 @@ export default function SsoConsentPage() {
 
 	/** Leaves the SPA entirely: the relying party takes over from here. */
 	const leaveTo = useCallback((url: string) => {
+		if (!isSafeCallbackUrl(url)) throw new Error("Unsafe redirect URL");
 		window.location.replace(url);
 	}, []);
 

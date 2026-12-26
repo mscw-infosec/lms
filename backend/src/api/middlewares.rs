@@ -13,10 +13,12 @@ use crate::dto::account::CtfdToken;
 use crate::{
     domain::{
         account::{model::UserModel, service::AccountService},
+        rate_limit::service::{AUTH_PER_IP, RateLimiter},
         refresh_token::service::RefreshTokenService,
     },
     errors::LMSError,
     infrastructure::jwt::{AccessTokenClaim, JWT, RefreshTokenClaim},
+    utils::client_ip,
 };
 
 impl<S> FromRequestParts<S> for AccessTokenClaim
@@ -146,6 +148,20 @@ pub async fn email_gate(
             return Err(LMSError::ProfileIncomplete);
         }
     }
+
+    Ok(next.run(request).await)
+}
+
+/// Coarse flood protection for auth endpoints; the sensitive ones additionally
+/// have their own, stricter limits.
+pub async fn auth_rate_limit(
+    State(limiter): State<RateLimiter>,
+    request: Request,
+    next: Next,
+) -> Result<Response, LMSError> {
+    limiter
+        .check_ip(&AUTH_PER_IP, client_ip(request.headers()).as_deref())
+        .await?;
 
     Ok(next.run(request).await)
 }

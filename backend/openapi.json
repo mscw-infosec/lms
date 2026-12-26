@@ -209,6 +209,9 @@
           },
           "409": {
             "description": "Email is already verified"
+          },
+          "429": {
+            "description": "`too_many_requests` - see the `Retry-After` header"
           }
         },
         "security": [
@@ -953,6 +956,9 @@
         "responses": {
           "200": {
             "description": "If an account exists, a reset link has been sent"
+          },
+          "429": {
+            "description": "`too_many_requests` - see the `Retry-After` header"
           }
         }
       }
@@ -996,6 +1002,9 @@
           },
           "403": {
             "description": "Wrong email or password, or `captcha_failed`"
+          },
+          "429": {
+            "description": "`too_many_requests` - see the `Retry-After` header"
           }
         }
       }
@@ -1042,6 +1051,9 @@
           },
           "409": {
             "description": "`email_taken` or `username_taken` - the email or username is already in use"
+          },
+          "429": {
+            "description": "`too_many_requests` - see the `Retry-After` header"
           }
         }
       }
@@ -2541,6 +2553,143 @@
         "responses": {
           "204": {
             "description": "Lecture marked as completed"
+          },
+          "401": {
+            "description": "No auth data found"
+          },
+          "403": {
+            "description": "User has no access to this lecture's course"
+          },
+          "404": {
+            "description": "Lecture not found"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Lecture"
+        ],
+        "operationId": "uncomplete",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Lecture completion mark removed"
+          },
+          "401": {
+            "description": "No auth data found"
+          },
+          "403": {
+            "description": "User has no access to this lecture's course"
+          },
+          "404": {
+            "description": "Lecture not found"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/lecture/{id}/notes": {
+      "get": {
+        "tags": [
+          "Lecture"
+        ],
+        "operationId": "get_note",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The current user's note for the lecture",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LectureNoteDTO"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No auth data found"
+          },
+          "403": {
+            "description": "User has no access to this lecture's course"
+          },
+          "404": {
+            "description": "Lecture not found"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Lecture"
+        ],
+        "operationId": "save_note",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpsertLectureNoteDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Note saved; an empty note is removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LectureNoteDTO"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request data"
           },
           "401": {
             "description": "No auth data found"
@@ -5146,6 +5295,12 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "No auth data found"
+          },
+          "403": {
+            "description": "User has no access to a lecture with this video"
           }
         },
         "security": [
@@ -6523,6 +6678,24 @@
           },
           "username": {
             "type": "string"
+          }
+        }
+      },
+      "LectureNoteDTO": {
+        "type": "object",
+        "required": [
+          "content"
+        ],
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -8477,6 +8650,17 @@
           },
           "type": {
             "$ref": "#/components/schemas/ExamType"
+          }
+        }
+      },
+      "UpsertLectureNoteDTO": {
+        "type": "object",
+        "required": [
+          "content"
+        ],
+        "properties": {
+          "content": {
+            "type": "string"
           }
         }
       },

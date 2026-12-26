@@ -6,6 +6,7 @@ pub mod exam;
 pub mod lectures;
 pub mod oauth;
 pub mod practice;
+pub mod rate_limit;
 pub mod rating;
 pub mod refresh_token;
 pub mod report;

@@ -507,6 +507,18 @@ pub struct CtfdUser {
     pub id: i32,
 }
 
+/// Response of `/users/{id}`; unlike the list, it includes the email.
+#[derive(Serialize, Deserialize)]
+pub struct CtfdUserDetailsResponse {
+    pub data: CtfdUserDetails,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct CtfdUserDetails {
+    pub id: i32,
+    pub email: String,
+}
+
 #[derive(Serialize, Deserialize)]
 pub struct CtfdMetadataContent {
     pub pagination: CtfdPaginationContent,
@@ -515,6 +527,9 @@ pub struct CtfdMetadataContent {
 #[derive(Serialize, Deserialize)]
 pub struct CtfdPaginationContent {
     pub total: usize,
+    /// Number of the next page, if there is one.
+    #[serde(default)]
+    pub next: Option<u32>,
 }
 
 #[derive(Serialize, Deserialize)]

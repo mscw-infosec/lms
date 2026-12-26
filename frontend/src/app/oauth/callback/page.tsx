@@ -1,6 +1,7 @@
 "use client";
 
-import { setAccessToken } from "@/api/token";
+import { forceRefreshAccessToken } from "@/api/http";
+import { safeInternalPath } from "@/lib/safe-redirect";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -13,32 +14,33 @@ export default function OAuthCallbackPage() {
 	const { t, ready } = useTranslation();
 	const [isClient, setIsClient] = useState(false);
 
-	const accessToken = useMemo(
-		() => searchParams.get("access_token"),
-		[searchParams],
-	);
+	const [failed, setFailed] = useState(false);
+
 	const error = useMemo(() => searchParams.get("error"), [searchParams]);
-	const redirectTo = useMemo(
-		() => searchParams.get("redirect") || "/",
-		[searchParams],
-	);
+	const redirectParam = searchParams.get("redirect");
 
 	useEffect(() => {
 		setIsClient(true);
 	}, []);
 
+	// The backend has set the session cookie by now. The token is deliberately not
+	// taken from the URL: a crafted link could sign the user in to another account.
 	useEffect(() => {
-		if (!isClient || !ready || error) return;
+		if (!isClient || error) return;
 
-		if (!accessToken) {
-			router.replace("/");
-			return;
-		}
-
-		setAccessToken(accessToken);
-
-		router.replace(redirectTo);
-	}, [accessToken, error, redirectTo, router, isClient, ready]);
+		let cancelled = false;
+		forceRefreshAccessToken().then((signedIn) => {
+			if (cancelled) return;
+			if (signedIn) {
+				router.replace(safeInternalPath(redirectParam));
+			} else {
+				setFailed(true);
+			}
+		});
+		return () => {
+			cancelled = true;
+		};
+	}, [error, redirectParam, router, isClient]);
 
 	if (!isClient || !ready) {
 		return (
@@ -51,7 +53,7 @@ export default function OAuthCallbackPage() {
 		);
 	}
 
-	if (error) {
+	if (error || failed) {
 		return (
 			<div className="flex min-h-[60vh] items-center justify-center px-4 text-slate-300">
 				<div className="max-w-md space-y-3 rounded-lg border border-slate-800 bg-slate-900 p-6 text-center">

@@ -47,6 +47,7 @@
 	"back_to_login": "Back to sign in",
 	"cancel": "Cancel",
 	"cannot_start_no_tasks": "This exam has no linked tasks and cannot be started.",
+	"too_many_requests": "Too many attempts. Please wait a while and try again.",
 	"captcha_failed": "Captcha verification failed. Please solve it again.",
 	"captcha_load_error": "Could not load the captcha. Check your connection and try again.",
 	"case_sensitive": "Case sensitive",

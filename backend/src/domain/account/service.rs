@@ -1,19 +1,16 @@
 use crate::domain::account::model::Attributes;
 use crate::domain::task::service::CTFD_API_URL;
-use axum::http::header::{AUTHORIZATION, CONTENT_TYPE};
 use s3::post_policy::PresignedPost;
 use std::sync::Arc;
 use uuid::Uuid;
 
-use crate::domain::task::model::CtfdUsersReponse;
-use crate::utils::send_and_parse;
 use crate::{
     domain::account::{
         model::{UserModel, UserRole},
         repository::{AccountCacheRepository, AccountRepository, EmailVerificationCacheRepository},
     },
     errors::{LMSError, Result},
-    infrastructure::{email::EmailService, s3::S3},
+    infrastructure::{ctfd, email::EmailService, s3::S3},
     repo,
     utils::generate_random_string,
 };
@@ -100,6 +97,11 @@ impl AccountService {
         Ok(())
     }
 
+    /// Drops the cached copy of a user that was changed bypassing this service.
+    pub async fn forget_cached(&self, user_id: Uuid) -> Result<()> {
+        self.cache_repo.invalidate_user(user_id).await
+    }
+
     /// Update the user's names (used both for profile edits and for OAuth users
     /// completing their required details).
     pub async fn update_profile(
@@ -170,17 +172,17 @@ impl AccountService {
     }
 
     pub async fn delete_attribute(&self, id: Uuid, key: &str) -> Result<()> {
-        let mut attributes = self.get_user(id).await?.attributes;
-        if attributes.remove(key).is_none() {
-            return Err(LMSError::NotFound(format!(
+        let deleted = self.db_repo.delete_attribute(id, key).await?;
+        // attributes decide course access, so a stale copy must not survive
+        self.cache_repo.invalidate_user(id).await?;
+
+        if deleted {
+            Ok(())
+        } else {
+            Err(LMSError::NotFound(format!(
                 "No attribute found with key: {key}"
-            )));
+            )))
         }
-
-        let attributes = self.db_repo.upsert_attributes(id, attributes).await?;
-        self.cache_repo.update_attributes(id, attributes).await?;
-
-        Ok(())
     }
 
     pub async fn presigned_url(&self, id: Uuid) -> Result<PresignedPost> {
@@ -191,21 +193,10 @@ impl AccountService {
     }
 
     pub async fn get_ctfd(&self, email: String) -> Result<bool> {
-        let existent_user = send_and_parse::<CtfdUsersReponse>(
-            self.http_client
-                .get(format!(
-                    "{CTFD_API_URL}/users?view=admin&field=email&q={email}"
-                ))
-                .header(CONTENT_TYPE, "application/json")
-                .header(AUTHORIZATION, format!("Token {}", self.ctfd_token)),
-            "CTFd user checking",
-        )
-        .await?;
+        let user_id =
+            ctfd::find_user_id(&self.http_client, CTFD_API_URL, &self.ctfd_token, &email).await?;
 
-        if existent_user.meta.pagination.total != 0 {
-            return Ok(true);
-        }
-        Ok(false)
+        Ok(user_id.is_some())
     }
 
     pub async fn list_accounts(

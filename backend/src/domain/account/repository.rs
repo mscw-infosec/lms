@@ -13,6 +13,8 @@ pub trait AccountRepository {
     async fn get_user_by_id(&self, id: Uuid) -> Result<Option<UserModel>>;
     async fn get_user_by_email(&self, email: String) -> Result<Option<UserModel>>;
     async fn upsert_attributes(&self, id: Uuid, attributes: Attributes) -> Result<Attributes>;
+    /// Returns whether the user had the attribute.
+    async fn delete_attribute(&self, id: Uuid, key: &str) -> Result<bool>;
     async fn get_user_active_ctfd_tasks(&self, user_id: Uuid) -> Result<Vec<usize>>;
     async fn list_users(
         &self,

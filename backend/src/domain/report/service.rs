@@ -355,9 +355,30 @@ pub enum ExportFormat {
 
 /// Quotes a CSV field if it contains a comma, quote or newline (RFC 4180).
 pub(crate) fn csv_escape(field: &str) -> String {
+    // Users choose their names, and a spreadsheet would run a cell starting with
+    // any of these as a formula. The leading quote makes it plain text.
+    let field = if field.starts_with(['=', '+', '-', '@', '\t', '\r']) {
+        format!("'{field}")
+    } else {
+        field.to_string()
+    };
+
     if field.contains([',', '"', '\n', '\r']) {
         format!("\"{}\"", field.replace('"', "\"\""))
     } else {
-        field.to_string()
+        field
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::csv_escape;
+
+    #[test]
+    fn names_cannot_smuggle_formulas() {
+        assert_eq!(csv_escape("=1+1"), "'=1+1");
+        assert_eq!(csv_escape("@SUM(A1,A2)"), "\"'@SUM(A1,A2)\"");
+        assert_eq!(csv_escape("Иванов-Петров"), "Иванов-Петров");
+        assert_eq!(csv_escape("a,\"b\""), "\"a,\"\"b\"\"\"");
     }
 }

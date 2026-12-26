@@ -36,6 +36,16 @@ struct GithubUserResponse {
 struct GithubEmailResponse {
     pub email: String,
     pub primary: bool,
+    pub verified: bool,
+}
+
+/// GitHub lets users add any address and only then confirm it. Accounts are
+/// matched by email, so an unconfirmed one would open someone else's account.
+fn verified_primary_email(emails: Vec<GithubEmailResponse>) -> Option<String> {
+    emails
+        .into_iter()
+        .find(|e| e.primary && e.verified)
+        .map(|e| e.email)
 }
 
 #[async_trait]
@@ -86,11 +96,7 @@ impl OAuthProvider for GithubProvider {
         )
         .await?;
 
-        let email = emails
-            .into_iter()
-            .find(|e| e.primary)
-            .map(|e| e.email)
-            .unwrap_or_default();
+        let email = verified_primary_email(emails).unwrap_or_default();
 
         Ok(OAuth {
             client_id: user.id.to_string(),
@@ -99,5 +105,24 @@ impl OAuthProvider for GithubProvider {
             avatar_url: user.avatar_url,
             provider: Providers::Github,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unverified_email_is_never_used() {
+        let email = |verified| GithubEmailResponse {
+            email: "victim@example.com".to_string(),
+            primary: true,
+            verified,
+        };
+        assert_eq!(verified_primary_email(vec![email(false)]), None);
+        assert_eq!(
+            verified_primary_email(vec![email(true)]).as_deref(),
+            Some("victim@example.com")
+        );
     }
 }

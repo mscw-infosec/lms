@@ -49,16 +49,23 @@ pub async fn create(
     tag = "Video",
     responses(
         (status = 200, body = GetVideoUrlResponseDTO),
+        (status = 401, description = "No auth data found"),
+        (status = 403, description = "User has no access to a lecture with this video")
     ),
     security(
         ("BearerAuth" = [])
     )
 )]
 pub async fn get_video_url(
+    claims: AccessTokenClaim,
     Path(video_id): Path<String>,
     State(state): State<VideoState>,
 ) -> Result<Json<GetVideoUrlResponseDTO>> {
-    // TODO: add ACL for videos
+    state
+        .lecture_service
+        .ensure_video_access(claims.sub, claims.role, &video_id)
+        .await?;
+
     let url = state.video_service.get_player_url(video_id).await?;
     Ok(Json(url.into()))
 }

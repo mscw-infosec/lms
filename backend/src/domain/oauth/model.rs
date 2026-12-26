@@ -10,6 +10,22 @@ pub enum Providers {
     Github,
 }
 
+/// Account already registered with the email an OAuth provider returned.
+#[derive(Debug, Clone, Copy)]
+pub struct ExistingAccount {
+    pub id: Uuid,
+    pub email_verified: bool,
+}
+
+/// Outcome of an OAuth sign-in.
+#[derive(Debug, Clone, Copy)]
+pub struct OAuthLogin {
+    pub user_id: Uuid,
+    /// The account had been registered by someone who never confirmed the
+    /// email; everything they had access to must be revoked.
+    pub claimed: bool,
+}
+
 #[derive(Debug)]
 pub struct OAuth {
     pub client_id: String,

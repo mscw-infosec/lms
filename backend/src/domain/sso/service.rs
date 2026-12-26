@@ -13,7 +13,7 @@ use super::{
         AuthorizationCode, IdTokenClaims, NewSsoClient, PendingAuthRequest, SCOPE_ATTRIBUTES,
         SCOPE_EMAIL, SCOPE_OFFLINE_ACCESS, SCOPE_OPENID, SCOPE_PROFILE, SCOPE_ROLES,
         SUPPORTED_SCOPES, SsoAccessTokenClaims, SsoClient, SsoClientUpdate, SsoConsent,
-        SsoRefreshTokenData,
+        SsoRefreshTokenData, check_redirect_uri,
     },
     repository::{SsoCacheRepository, SsoClientRepository},
 };
@@ -152,6 +152,9 @@ impl SsoService {
         let redirect_uris = Self::validate_redirect_uris(redirect_uris)?;
         let post_logout_redirect_uris = Self::validate_redirect_uris(post_logout_redirect_uris)?;
         let allowed_scopes = Self::validate_scopes(allowed_scopes)?;
+        if let Some(logo_url) = logo_url.as_deref() {
+            Self::validate_logo_url(logo_url)?;
+        }
 
         let client_id = format!("lms_{}", generate_random_string(24));
         let secret = if is_public {
@@ -224,12 +227,8 @@ impl SsoService {
         if let Some(scopes) = update.allowed_scopes.take() {
             update.allowed_scopes = Some(Self::validate_scopes(scopes)?);
         }
-        if let Some(logo_url) = update.logo_url.as_deref().filter(|url| !url.is_empty())
-            && Url::parse(logo_url).is_err()
-        {
-            return Err(LMSError::ShitHappened(format!(
-                "`{logo_url}` is not a valid logo URL."
-            )));
+        if let Some(logo_url) = update.logo_url.as_deref() {
+            Self::validate_logo_url(logo_url)?;
         }
 
         self.clients.update_client(client_id, &update).await
@@ -769,6 +768,9 @@ impl SsoService {
             .map(ToString::to_string)
             .collect();
 
+        self.ensure_grant_active(claims.sub, &claims.client_id, &scopes)
+            .await?;
+
         let user = self.account.get_user(claims.sub).await?;
 
         let mut body = self.claims_for(&user, &scopes);
@@ -777,6 +779,40 @@ impl SsoService {
         }
 
         Ok(body)
+    }
+
+    /// Access tokens outlive a disconnected or disabled application by up to an
+    /// hour, so the grant behind the token is checked on every use.
+    async fn ensure_grant_active(
+        &self,
+        user_id: Uuid,
+        client_id: &str,
+        scopes: &[String],
+    ) -> std::result::Result<(), OAuthError> {
+        let client = self
+            .clients
+            .get_client(client_id)
+            .await?
+            .filter(|client| client.enabled)
+            .ok_or_else(|| OAuthError::invalid_token("This application is disabled"))?;
+
+        if client.skip_consent {
+            return Ok(());
+        }
+
+        let granted = self
+            .clients
+            .get_consent(user_id, client_id)
+            .await?
+            .unwrap_or_default();
+
+        if scopes.iter().any(|scope| !granted.contains(scope)) {
+            return Err(OAuthError::invalid_token(
+                "The user has withdrawn consent for this application",
+            ));
+        }
+
+        Ok(())
     }
 
     pub async fn revoke(&self, client: &SsoClient, token: &str) -> Result<()> {
@@ -896,26 +932,26 @@ impl SsoService {
 
     fn validate_redirect_uris(uris: Vec<String>) -> Result<Vec<String>> {
         for uri in &uris {
-            let parsed = Url::parse(uri).map_err(|_| {
-                LMSError::ShitHappened(format!("`{uri}` is not a valid absolute URL."))
+            check_redirect_uri(uri).map_err(|reason| {
+                LMSError::ShitHappened(format!("Redirect URI `{uri}` {reason}."))
             })?;
-
-            if parsed.fragment().is_some() {
-                return Err(LMSError::ShitHappened(format!(
-                    "Redirect URI `{uri}` must not contain a fragment."
-                )));
-            }
-
-            let host = parsed.host_str().unwrap_or_default();
-            let loopback = matches!(host, "localhost" | "127.0.0.1" | "[::1]" | "::1");
-            if parsed.scheme() == "http" && !loopback {
-                return Err(LMSError::ShitHappened(format!(
-                    "Redirect URI `{uri}` must use https (http is only allowed for localhost)."
-                )));
-            }
         }
 
         Ok(uris)
+    }
+
+    /// An empty string is fine: it clears the logo.
+    fn validate_logo_url(logo_url: &str) -> Result<()> {
+        let valid = logo_url.is_empty()
+            || Url::parse(logo_url).is_ok_and(|url| matches!(url.scheme(), "https" | "http"));
+
+        if valid {
+            Ok(())
+        } else {
+            Err(LMSError::ShitHappened(format!(
+                "`{logo_url}` is not a valid logo URL."
+            )))
+        }
     }
 
     fn hash_token(token: &str) -> String {

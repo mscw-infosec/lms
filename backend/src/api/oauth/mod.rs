@@ -1,9 +1,7 @@
 pub mod github;
 pub mod yandex;
 
-use std::sync::Arc;
-
-use axum::response::Redirect;
+use axum::{http::HeaderMap, response::Redirect};
 use tower_cookies::Cookies;
 use utoipa_axum::{router::OpenApiRouter, routes};
 
@@ -12,19 +10,18 @@ use crate::{
     config::Config,
     domain::{
         oauth::{
+            model::OAuth,
             providers::{github::GithubProvider, yandex::YandexProvider},
             service::OAuthService,
         },
         refresh_token::service::RefreshTokenService,
     },
     errors::LMSError,
-    infrastructure::jwt::JWT,
-    utils::remove_cookie,
+    utils::{add_cookie, device_from_headers, remove_cookie},
 };
 
 #[derive(Clone)]
 pub struct GithubState {
-    pub jwt: Arc<JWT>,
     pub account_service: AccountService,
     pub oauth_service: OAuthService,
     pub github_provider: GithubProvider,
@@ -33,23 +30,54 @@ pub struct GithubState {
 
 #[derive(Clone)]
 pub struct YandexState {
-    pub jwt: Arc<JWT>,
     pub account_service: AccountService,
     pub oauth_service: OAuthService,
     pub yandex_provider: YandexProvider,
     pub refresh_token_service: RefreshTokenService,
 }
 
-/// Sends the browser back to the frontend with a machine-readable `error`
-/// instead of leaving it on the API's raw JSON error page.
-fn redirect_with_error(cookies: &Cookies, redirect_url: &str, error: &LMSError) -> Redirect {
+/// Signs the user in after the provider vouched for them and sends the browser
+/// back to the frontend.
+///
+/// Only the refresh cookie is set. The access token is not put into the URL,
+/// where it would stay in the browser history and proxy logs; the frontend gets
+/// one from `/auth/refresh`.
+async fn finish_login(
+    cookies: &Cookies,
+    headers: &HeaderMap,
+    account_service: &AccountService,
+    oauth_service: &OAuthService,
+    refresh_token_service: &RefreshTokenService,
+    user: OAuth,
+) -> Result<Redirect, LMSError> {
     remove_cookie(cookies, "oauth_state");
     remove_cookie(cookies, "code_verifier");
-    Redirect::to(&format!("{redirect_url}?error={error}"))
+
+    let redirect_url = &account_service.redirect_url;
+    let login = match oauth_service.save_user(user).await {
+        // a machine-readable `error` instead of the API's raw JSON page
+        Err(err @ LMSError::EmailMissing) => {
+            return Ok(Redirect::to(&format!("{redirect_url}?error={err}")));
+        }
+        result => result?,
+    };
+
+    if login.claimed {
+        refresh_token_service
+            .logout_all_sessions(login.user_id)
+            .await?;
+        account_service.forget_cached(login.user_id).await?;
+    }
+
+    let (refresh_token, _) = refresh_token_service
+        .create_refresh_token(login.user_id, device_from_headers(headers))
+        .await?;
+    add_cookie(cookies, ("refresh_token", refresh_token));
+
+    Ok(Redirect::to(redirect_url))
 }
 
 pub fn configure(
-    jwt: Arc<JWT>,
     account_service: AccountService,
     client: reqwest::Client,
     oauth_service: OAuthService,
@@ -64,7 +92,6 @@ pub fn configure(
     };
 
     let github_state = GithubState {
-        jwt: jwt.clone(),
         account_service: account_service.clone(),
         oauth_service: oauth_service.clone(),
         github_provider,
@@ -84,7 +111,6 @@ pub fn configure(
     };
 
     let yandex_state = YandexState {
-        jwt,
         account_service,
         oauth_service,
         yandex_provider,

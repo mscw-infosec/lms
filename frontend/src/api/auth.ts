@@ -41,6 +41,11 @@ export function isCaptchaError(error: unknown): boolean {
 	return String((error as Error)?.message ?? "").includes("captcha_failed");
 }
 
+/** `true` when the backend asked to slow down (HTTP 429). */
+export function isRateLimitError(error: unknown): boolean {
+	return String((error as Error)?.message ?? "").includes("too_many_requests");
+}
+
 /** Confirm an email address from the token embedded in the verification link. */
 export async function verifyEmail(token: string): Promise<void> {
 	await http<void>("/api/basic/verify-email", {

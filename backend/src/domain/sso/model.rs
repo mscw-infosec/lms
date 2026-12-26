@@ -1,6 +1,7 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::prelude::FromRow;
+use url::Url;
 use uuid::Uuid;
 
 pub const SCOPE_OPENID: &str = "openid";
@@ -41,12 +42,34 @@ pub struct SsoClient {
 impl SsoClient {
     #[must_use]
     pub fn allows_redirect(&self, uri: &str) -> bool {
-        self.redirect_uris.iter().any(|u| u == uri)
+        // the scheme is checked again for clients registered before it was
+        self.redirect_uris.iter().any(|u| u == uri) && check_redirect_uri(uri).is_ok()
     }
 
     #[must_use]
     pub fn allows_scope(&self, scope: &str) -> bool {
         self.allowed_scopes.iter().any(|s| s == scope)
+    }
+}
+
+/// Whether browsers may be sent to `uri`.
+///
+/// Allowed are https, http on loopback, and private-use schemes of native apps
+/// (RFC 8252, with a dot, like `com.example.app:/callback`). This leaves out `javascript:`, `data:` and the
+/// like, which would run in the origin of the LMS.
+pub fn check_redirect_uri(uri: &str) -> Result<(), &'static str> {
+    let parsed = Url::parse(uri).map_err(|_| "is not a valid absolute URL")?;
+
+    if parsed.fragment().is_some() {
+        return Err("must not contain a fragment");
+    }
+
+    match parsed.scheme() {
+        "https" => Ok(()),
+        "http" if matches!(parsed.host_str(), Some("localhost" | "127.0.0.1" | "[::1]")) => Ok(()),
+        "http" => Err("must use https (http is only allowed for localhost)"),
+        scheme if scheme.contains('.') => Ok(()),
+        _ => Err("must use https"),
     }
 }
 
@@ -145,4 +168,42 @@ pub struct IdTokenClaims {
     pub nonce: Option<String>,
     #[serde(flatten)]
     pub profile: serde_json::Value,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dangerous_redirect_uris_are_refused() {
+        for uri in [
+            "javascript:alert(1)",
+            "JavaScript:alert(1)",
+            "javascript://example.com/%0aalert(1)",
+            "data:text/html,<script>alert(1)</script>",
+            "vbscript:x",
+            "blob:https://example.com/1",
+            "file:///etc/passwd",
+            "http://example.com/cb",
+            "http://localhost.evil.com/cb",
+            "https://example.com/cb#x",
+            "//example.com/cb",
+            "/cb",
+        ] {
+            assert!(check_redirect_uri(uri).is_err(), "{uri}");
+        }
+    }
+
+    #[test]
+    fn ordinary_redirect_uris_are_accepted() {
+        for uri in [
+            "https://example.com/cb?x=1",
+            "http://localhost:3000/cb",
+            "http://127.0.0.1:8080/cb",
+            "http://[::1]:8080/cb",
+            "com.example.app:/oauth",
+        ] {
+            assert!(check_redirect_uri(uri).is_ok(), "{uri}");
+        }
+    }
 }

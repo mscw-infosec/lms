@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                SELECT DISTINCT ll.topic_id\n                FROM lecture_links ll\n                    JOIN lectures l ON l.id = ll.lecture_id\n                WHERE l.video_id = $1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "topic_id",
+        "type_info": "Int4"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "6157742d39491baa813d6e3e82d41d9a60ade56aafd21659db74470b1f11de15"
+}

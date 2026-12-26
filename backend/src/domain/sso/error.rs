@@ -79,7 +79,7 @@ impl OAuthError {
 impl From<LMSError> for OAuthError {
     fn from(value: LMSError) -> Self {
         warn!(error = ?value, "SSO request failed with an internal error");
-        Self::server_error(value.to_string())
+        Self::server_error("Internal server error")
     }
 }
 

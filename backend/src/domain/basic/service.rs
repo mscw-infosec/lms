@@ -84,6 +84,11 @@ impl BasicAuthService {
             return Err(LMSError::Forbidden("Wrong email or password.".to_string()));
         }
 
+        if Argon::needs_rehash(&user.password) {
+            let password_hash = Argon::hash_password(password.as_bytes())?;
+            self.repo.set_password(user.id, &password_hash).await?;
+        }
+
         Ok(user)
     }
 

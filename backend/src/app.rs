@@ -8,9 +8,10 @@ use crate::{
         basic::service::BasicAuthService, courses::service::CourseService,
         exam::service::ExamService, lectures::service::LectureService,
         oauth::service::OAuthService, practice::service::PracticeService,
-        rating::service::RatingService, refresh_token::service::RefreshTokenService,
-        report::service::ReportService, sso::service::SsoService, task::service::TaskService,
-        topics::service::TopicService, video::service::VideoService,
+        rate_limit::service::RateLimiter, rating::service::RatingService,
+        refresh_token::service::RefreshTokenService, report::service::ReportService,
+        sso::service::SsoService, task::service::TaskService, topics::service::TopicService,
+        video::service::VideoService,
     },
     errors::Result,
     infrastructure::{captcha::SmartCaptchaService, jwt::JWT},
@@ -28,6 +29,7 @@ pub struct Services {
     pub lecture: LectureService,
     pub oauth: OAuthService,
     pub practice: PracticeService,
+    pub rate_limiter: RateLimiter,
     pub rating: RatingService,
     pub report: ReportService,
     pub refresh_token: RefreshTokenService,
@@ -51,10 +53,13 @@ pub fn generate_router(
             "/account",
             api::account::configure(
                 svcs.account.clone(),
+                svcs.rate_limiter.clone(),
                 jwt.clone(),
                 config.ctfd_auth_token.clone(),
             ),
-        )
+        );
+
+    let auth = OpenApiRouter::new()
         .nest(
             "/auth",
             api::auth::configure(
@@ -70,13 +75,13 @@ pub fn generate_router(
                 svcs.account.clone(),
                 svcs.refresh_token.clone(),
                 captcha,
+                svcs.rate_limiter.clone(),
                 jwt.clone(),
             ),
         )
         .nest(
             "/oauth",
             api::oauth::configure(
-                jwt.clone(),
                 svcs.account.clone(),
                 client,
                 svcs.oauth,
@@ -87,7 +92,11 @@ pub fn generate_router(
         .nest(
             "/sso",
             api::sso::configure(svcs.sso, svcs.refresh_token, jwt.clone()),
-        );
+        )
+        .layer(axum::middleware::from_fn_with_state(
+            svcs.rate_limiter,
+            api::middlewares::auth_rate_limit,
+        ));
 
     let gated = OpenApiRouter::new()
         .nest(
@@ -101,7 +110,7 @@ pub fn generate_router(
         )
         .nest(
             "/video",
-            api::video::configure(svcs.video, svcs.account.clone(), jwt.clone())?,
+            api::video::configure(svcs.video, svcs.lecture.clone(), jwt.clone())?,
         )
         .nest(
             "/task",
@@ -134,5 +143,5 @@ pub fn generate_router(
             api::middlewares::email_gate,
         ));
 
-    Ok(public.merge(gated))
+    Ok(public.merge(auth).merge(gated))
 }

@@ -54,7 +54,11 @@ pub struct BasicRegisterRequest {
     #[schema(example = "ivan@example.com")]
     pub email: String,
 
-    #[validate(length(min = 12, max = 32, message = "Password must be at least 12 characters"))]
+    #[validate(length(
+        min = 12,
+        max = 32,
+        message = "Password must be at least 12 characters"
+    ))]
     #[schema(example = "Password12345")]
     pub password: String,
 
@@ -99,7 +103,11 @@ pub struct ForgotPasswordRequest {
 #[derive(Serialize, Deserialize, Validate, ToSchema)]
 pub struct ResetPasswordRequest {
     pub token: String,
-    #[validate(length(min = 12, message = "Password must be at least 12 characters"))]
+    #[validate(length(
+        min = 12,
+        max = 128,
+        message = "Password must be at least 12 characters"
+    ))]
     #[schema(example = "NewPassword12345")]
     pub new_password: String,
 }

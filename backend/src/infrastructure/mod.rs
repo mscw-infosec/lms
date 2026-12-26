@@ -1,5 +1,6 @@
 pub mod captcha;
 pub mod crypto;
+pub mod ctfd;
 pub mod db;
 pub mod email;
 pub mod iam;

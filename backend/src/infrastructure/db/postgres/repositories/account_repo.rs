@@ -155,6 +155,21 @@ impl AccountRepository for RepositoryPostgres {
         Ok(attributes)
     }
 
+    async fn delete_attribute(&self, id: Uuid, key: &str) -> Result<bool> {
+        let result = sqlx::query!(
+            r#"
+                DELETE FROM attributes
+                WHERE user_id = $1 AND key = $2
+            "#,
+            id,
+            key
+        )
+        .execute(&self.pool)
+        .await?;
+
+        Ok(result.rows_affected() > 0)
+    }
+
     async fn get_user_active_ctfd_tasks(&self, user_id: Uuid) -> Result<Vec<usize>> {
         let tasks = sqlx::query_as!(
             TaskConfigStruct,

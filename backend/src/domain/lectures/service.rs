@@ -3,7 +3,7 @@ use crate::domain::lectures::model::{LectureModel, LectureNoteModel, TopicLectur
 use crate::domain::lectures::repository::LectureRepository;
 use crate::domain::topics::service::TopicService;
 use crate::dto::lectures::{CreateLectureRequestDTO, UpdateLectureRequestDTO};
-use crate::errors::Result;
+use crate::errors::{LMSError, Result};
 use crate::repo;
 use std::sync::Arc;
 use uuid::Uuid;
@@ -36,6 +36,31 @@ impl LectureService {
     pub async fn ensure_access(&self, user: Uuid, role: UserRole, id: i32) -> Result<()> {
         let topic_id = self.repo.get_topic_id(id).await?;
         self.ensure_topic_access(user, role, topic_id).await
+    }
+
+    /// Ensures the caller may watch a video: staff may watch any, students only
+    /// those shown in a lecture they have access to.
+    pub async fn ensure_video_access(
+        &self,
+        user: Uuid,
+        role: UserRole,
+        video_id: &str,
+    ) -> Result<()> {
+        if matches!(role, UserRole::Admin | UserRole::Teacher) {
+            return Ok(());
+        }
+
+        for topic_id in self.repo.get_topic_ids_by_video(video_id).await? {
+            match self.ensure_topic_access(user, role, topic_id).await {
+                Ok(()) => return Ok(()),
+                Err(LMSError::Forbidden(_) | LMSError::NotFound(_)) => {}
+                Err(err) => return Err(err),
+            }
+        }
+
+        Err(LMSError::Forbidden(
+            "You do not have access to this video".to_string(),
+        ))
     }
 
     pub async fn create_lecture(

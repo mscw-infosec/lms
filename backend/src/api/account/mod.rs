@@ -7,11 +7,15 @@ use routes::*;
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::api::middlewares::HasCtfdAuthData;
-use crate::{domain::account::service::AccountService, infrastructure::jwt::JWT};
+use crate::{
+    domain::{account::service::AccountService, rate_limit::service::RateLimiter},
+    infrastructure::jwt::JWT,
+};
 
 #[derive(FromRef, Clone)]
 pub struct AccountState {
     pub account_service: AccountService,
+    pub limiter: RateLimiter,
     pub jwt: Arc<JWT>,
     pub ctfd_auth_token: String,
 }
@@ -24,11 +28,13 @@ impl HasCtfdAuthData for AccountState {
 
 pub fn configure(
     account_service: AccountService,
+    limiter: RateLimiter,
     jwt: Arc<JWT>,
     ctfd_auth_token: String,
 ) -> OpenApiRouter {
     let state = AccountState {
         account_service,
+        limiter,
         jwt,
         ctfd_auth_token,
     };

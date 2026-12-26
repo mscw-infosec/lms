@@ -1,7 +1,10 @@
 use crate::dto::account::{CtfdAccountData, CtfdToken, UpdateProfileRequest};
 use crate::{
     api::account::AccountState,
-    domain::account::model::{Attributes, UserModel, UserRole},
+    domain::{
+        account::model::{Attributes, UserModel, UserRole},
+        rate_limit::service::VERIFICATION_EMAIL_PER_USER,
+    },
     dto::account::{
         AccountListQuery, AvatarUploadResponse, CtfdStatus, GetUserResponseDTO, PagedAccountsDTO,
         UpdateUserRoleDTO,
@@ -32,10 +35,14 @@ pub async fn get_user(
     user: UserModel,
     State(state): State<AccountState>,
 ) -> Result<Json<GetUserResponseDTO>, LMSError> {
-    state
-        .account_service
-        .assign_predefined_attributes(user.id, user.email.to_lowercase().clone())
-        .await?;
+    // Attributes grant access to courses, so they must not be handed out to
+    // whoever merely typed someone else's email at registration.
+    if user.email_verified {
+        state
+            .account_service
+            .assign_predefined_attributes(user.id, user.email.to_lowercase())
+            .await?;
+    }
     Ok(Json(user.into()))
 }
 
@@ -83,7 +90,8 @@ pub async fn update_profile(
     responses(
         (status = 200, description = "Verification email sent"),
         (status = 401, description = "No auth data found"),
-        (status = 409, description = "Email is already verified")
+        (status = 409, description = "Email is already verified"),
+        (status = 429, description = "`too_many_requests` - see the `Retry-After` header")
     ),
     security(
         ("BearerAuth" = [])
@@ -93,6 +101,10 @@ pub async fn resend_verification(
     AccessTokenClaim { sub, .. }: AccessTokenClaim,
     State(state): State<AccountState>,
 ) -> Result<(), LMSError> {
+    state
+        .limiter
+        .check(&VERIFICATION_EMAIL_PER_USER, &sub.to_string())
+        .await?;
     state.account_service.resend_verification(sub).await
 }
 

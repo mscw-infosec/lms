@@ -6,10 +6,9 @@ use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use tower_cookies::Cookies;
 use url::Url;
-use uuid::Uuid;
 
 use super::{
-    model::{OAuth, OAuthUser},
+    model::{OAuth, OAuthLogin, OAuthUser},
     repository::OAuthRepository,
 };
 use crate::{errors::LMSError, infrastructure::s3::S3, repo, utils::generate_random_string};
@@ -38,7 +37,7 @@ impl OAuthService {
         Self { repo, s3 }
     }
 
-    pub async fn save_user(&self, mut oauth_user: OAuth) -> Result<Uuid, LMSError> {
+    pub async fn save_user(&self, mut oauth_user: OAuth) -> Result<OAuthLogin, LMSError> {
         // Providers may answer without an email (Yandex accounts without one,
         // GitHub without a primary address). Email is what links an OAuth
         // identity to an account, so an empty one would merge every such user
@@ -48,11 +47,19 @@ impl OAuthService {
             return Err(LMSError::EmailMissing);
         }
 
-        let user_id = self.repo.find_by_email(&oauth_user.email).await?;
-
-        if let Some(user) = user_id {
-            self.repo.add_provider(user, oauth_user).await?;
-            return Ok(user);
+        if let Some(account) = self.repo.find_by_email(&oauth_user.email).await? {
+            // Anyone can register with someone else's email and wait for the
+            // owner to sign in through a provider. Without this the two would
+            // end up sharing the account.
+            let claimed = !account.email_verified;
+            if claimed {
+                self.repo.claim_unverified(account.id).await?;
+            }
+            self.repo.add_provider(account.id, oauth_user).await?;
+            return Ok(OAuthLogin {
+                user_id: account.id,
+                claimed,
+            });
         }
 
         let user: OAuthUser = oauth_user.into();
@@ -65,7 +72,10 @@ impl OAuthService {
             .save_from_url(&format!("avatars/{user_id}"), &avatar_url)
             .await?;
 
-        Ok(user_id)
+        Ok(OAuthLogin {
+            user_id,
+            claimed: false,
+        })
     }
 
     pub fn generate() -> (String, String, String) {
@@ -102,7 +112,10 @@ impl OAuthService {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{domain::oauth::model::Providers, gen_openapi::DummyRepository};
+    use crate::{
+        domain::oauth::model::{ExistingAccount, Providers},
+        gen_openapi::DummyRepository,
+    };
 
     fn oauth_user(email: &str) -> OAuth {
         OAuth {
@@ -125,6 +138,54 @@ mod tests {
                 service.save_user(oauth_user(email)).await,
                 Err(LMSError::EmailMissing)
             ));
+        }
+    }
+
+    /// An account registered with a password for `someone@example.com`.
+    struct Registered {
+        email_verified: bool,
+        claimed: std::sync::atomic::AtomicBool,
+    }
+
+    #[async_trait]
+    impl OAuthRepository for Registered {
+        async fn find_by_email(&self, _: &str) -> Result<Option<ExistingAccount>, LMSError> {
+            Ok(Some(ExistingAccount {
+                id: uuid::Uuid::nil(),
+                email_verified: self.email_verified,
+            }))
+        }
+        async fn create_user_with_provider(&self, _: &OAuthUser) -> Result<(), LMSError> {
+            Err(LMSError::ServerError("must not create a user".to_string()))
+        }
+        async fn add_provider(&self, _: uuid::Uuid, _: OAuth) -> Result<(), LMSError> {
+            Ok(())
+        }
+        async fn claim_unverified(&self, _: uuid::Uuid) -> Result<(), LMSError> {
+            self.claimed
+                .store(true, std::sync::atomic::Ordering::Relaxed);
+            Ok(())
+        }
+    }
+
+    #[tokio::test]
+    async fn only_unverified_accounts_are_taken_from_their_registrant() {
+        for email_verified in [false, true] {
+            let repo = Arc::new(Registered {
+                email_verified,
+                claimed: false.into(),
+            });
+            let service = OAuthService::new(repo.clone(), Arc::new(DummyRepository));
+            let login = service
+                .save_user(oauth_user("someone@example.com"))
+                .await
+                .expect("login");
+
+            assert_eq!(login.claimed, !email_verified);
+            assert_eq!(
+                repo.claimed.load(std::sync::atomic::Ordering::Relaxed),
+                !email_verified
+            );
         }
     }
 }

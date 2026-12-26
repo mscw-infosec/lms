@@ -5,7 +5,7 @@ use crate::{
     domain::{
         account::model::UserRole,
         oauth::{
-            model::{OAuth, OAuthUser},
+            model::{ExistingAccount, OAuth, OAuthUser},
             repository::OAuthRepository,
         },
     },
@@ -17,18 +17,23 @@ use crate::{
 
 #[async_trait]
 impl OAuthRepository for RepositoryPostgres {
-    async fn find_by_email(&self, email: &str) -> Result<Option<Uuid>, LMSError> {
-        let id = sqlx::query_scalar!(
+    async fn find_by_email(&self, email: &str) -> Result<Option<ExistingAccount>, LMSError> {
+        // Registration lowercases emails while providers may not, so compare
+        // case-insensitively, preferring an exact match.
+        let account = sqlx::query_as!(
+            ExistingAccount,
             r#"
-                SELECT id FROM users
-                WHERE email = $1
+                SELECT id, email_verified FROM users
+                WHERE LOWER(email) = LOWER($1)
+                ORDER BY (email = $1) DESC, email_verified DESC, created_at
+                LIMIT 1
             "#,
             email
         )
         .fetch_optional(&self.pool)
         .await?;
 
-        Ok(id)
+        Ok(account)
     }
 
     async fn create_user_with_provider(&self, user: &OAuthUser) -> Result<(), LMSError> {
@@ -79,6 +84,35 @@ impl OAuthRepository for RepositoryPostgres {
         )
         .execute(&self.pool)
         .await?;
+
+        Ok(())
+    }
+
+    async fn claim_unverified(&self, user_id: Uuid) -> Result<(), LMSError> {
+        let mut tx = self.pool.begin().await?;
+
+        sqlx::query!(
+            r#"
+                DELETE FROM auth_credentials
+                WHERE user_id = $1 AND provider = 'basic'
+            "#,
+            user_id
+        )
+        .execute(tx.as_mut())
+        .await?;
+
+        sqlx::query!(
+            r#"
+                UPDATE users
+                SET email_verified = TRUE
+                WHERE id = $1
+            "#,
+            user_id
+        )
+        .execute(tx.as_mut())
+        .await?;
+
+        tx.commit().await?;
 
         Ok(())
     }

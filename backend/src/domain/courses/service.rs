@@ -15,6 +15,7 @@ use crate::{
     errors::{LMSError, Result},
     repo,
 };
+use serde_json::Value;
 use std::sync::Arc;
 
 #[derive(Clone)]
@@ -92,15 +93,26 @@ impl CourseService {
         Ok(course)
     }
 
+    /// Attributes are always stored as strings, while a filter may hold a number
+    /// or a boolean. Anything that is not a scalar never matches.
+    fn scalar_equals(value: &Value, attr: &str) -> bool {
+        match value {
+            Value::String(s) => s == attr,
+            Value::Number(n) => n.to_string() == attr,
+            Value::Bool(b) => b.to_string() == attr,
+            _ => false,
+        }
+    }
+
     fn evaluate_filter(filter: &AttributeFilter, user_attrs: &Attributes) -> bool {
         match filter {
             AttributeFilter::Condition { key, op, value } => match op {
-                ConditionOp::Eq => {
-                    user_attrs.get(key) == value.as_str().map(ToString::to_string).as_ref()
-                }
-                ConditionOp::Neq => {
-                    user_attrs.get(key) != value.as_str().map(ToString::to_string).as_ref()
-                }
+                ConditionOp::Eq => user_attrs
+                    .get(key)
+                    .is_some_and(|attr| Self::scalar_equals(value, attr)),
+                ConditionOp::Neq => !user_attrs
+                    .get(key)
+                    .is_some_and(|attr| Self::scalar_equals(value, attr)),
                 ConditionOp::Gt => {
                     if let (Some(user_val), Some(cond_val)) = (user_attrs.get(key), value.as_i64())
                         && let Ok(user_val_num) = user_val.parse::<i64>()
@@ -137,7 +149,7 @@ impl CourseService {
                     if let Some(cond_vals) = value.as_array()
                         && let Some(user_val) = user_attrs.get(key)
                     {
-                        return cond_vals.iter().any(|v| v.as_str() == Some(user_val));
+                        return cond_vals.iter().any(|v| Self::scalar_equals(v, user_val));
                     }
                     false
                 }
@@ -145,7 +157,7 @@ impl CourseService {
                     if let Some(cond_vals) = value.as_array()
                         && let Some(user_val) = user_attrs.get(key)
                     {
-                        return !cond_vals.iter().any(|v| v.as_str() == Some(user_val));
+                        return !cond_vals.iter().any(|v| Self::scalar_equals(v, user_val));
                     }
                     false
                 }
@@ -185,5 +197,40 @@ impl CourseService {
 
     pub fn get_course_feed() -> Result<()> {
         todo!()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn allows(op: ConditionOp, value: Value, attrs: &[(&str, &str)]) -> bool {
+        let attrs = attrs
+            .iter()
+            .map(|(k, v)| ((*k).to_string(), (*v).to_string()))
+            .collect();
+        let filter = AttributeFilter::Condition {
+            key: "class".to_string(),
+            op,
+            value,
+        };
+        CourseService::evaluate_filter(&filter, &attrs)
+    }
+
+    #[test]
+    fn numeric_condition_does_not_match_a_missing_attribute() {
+        assert!(!allows(ConditionOp::Eq, json!(10), &[]));
+        assert!(allows(ConditionOp::Eq, json!(10), &[("class", "10")]));
+        assert!(!allows(ConditionOp::Eq, json!(10), &[("class", "11")]));
+        assert!(!allows(ConditionOp::Eq, json!(null), &[]));
+    }
+
+    #[test]
+    fn numeric_exclusions_work() {
+        assert!(!allows(ConditionOp::Neq, json!(10), &[("class", "10")]));
+        assert!(allows(ConditionOp::Neq, json!("10"), &[]));
+        assert!(!allows(ConditionOp::Nin, json!([10]), &[("class", "10")]));
+        assert!(allows(ConditionOp::In, json!([10]), &[("class", "10")]));
     }
 }

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                DELETE FROM auth_credentials\n                WHERE user_id = $1 AND provider = 'basic'\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4bb31b662bba4266a1b056693104dbefd13b5b0064e6ed838df743be4c410b75"
+}

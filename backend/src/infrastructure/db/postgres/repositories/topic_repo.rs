@@ -23,8 +23,9 @@ impl TopicRepository for RepositoryPostgres {
             "#,
             id
         )
-        .fetch_one(&self.pool)
-        .await?;
+        .fetch_optional(&self.pool)
+        .await?
+        .ok_or_else(|| LMSError::NotFound("Topic not found".to_string()))?;
 
         Ok(topic)
     }

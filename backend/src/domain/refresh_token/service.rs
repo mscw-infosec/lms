@@ -216,6 +216,13 @@ impl RefreshTokenService {
     }
 
     pub async fn logout_session(&self, user_id: Uuid, jti: Uuid) -> Result<()> {
+        // other people's sessions are none of the caller's business
+        if let Some(data) = self.repo.get_token(jti).await?
+            && data.user_id != user_id
+        {
+            return Err(LMSError::NotFound("Session not found".to_string()));
+        }
+
         self.repo.delete_token(jti).await?;
         self.repo.remove_from_user_sessions(user_id, jti).await?;
         Ok(())

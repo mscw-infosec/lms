@@ -8,9 +8,10 @@ use crate::{
         basic::service::BasicAuthService, courses::service::CourseService,
         exam::service::ExamService, lectures::service::LectureService,
         oauth::service::OAuthService, practice::service::PracticeService,
-        rating::service::RatingService, refresh_token::service::RefreshTokenService,
-        report::service::ReportService, sso::service::SsoService, task::service::TaskService,
-        topics::service::TopicService, video::service::VideoService,
+        rate_limit::service::RateLimiter, rating::service::RatingService,
+        refresh_token::service::RefreshTokenService, report::service::ReportService,
+        sso::service::SsoService, task::service::TaskService, topics::service::TopicService,
+        video::service::VideoService,
     },
     infrastructure::{email::EmailService, jwt::JWT, sso_keys::SsoKeys},
 };
@@ -57,6 +58,7 @@ pub fn save_openapi() {
     let practice = PracticeService::new(dummy.clone(), task.clone(), topic.clone());
     let report = ReportService::new(exam.clone(), dummy.clone());
     let rating = RatingService::new(course.clone(), dummy.clone());
+    let rate_limiter = RateLimiter::new(dummy.clone(), config.rate_limit_by_ip);
     let video = VideoService::new(dummy.clone(), config.channel_id.clone(), dummy.clone())
         .expect("Failed to create VideoService");
     let attachment = AttachmentService::new(
@@ -87,6 +89,7 @@ pub fn save_openapi() {
         lecture,
         oauth,
         practice,
+        rate_limiter,
         rating,
         report,
         refresh_token,

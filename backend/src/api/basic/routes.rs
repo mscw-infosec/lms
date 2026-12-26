@@ -4,12 +4,16 @@ use tower_cookies::Cookies;
 use tracing::{error, warn};
 
 use crate::{
+    domain::rate_limit::service::{
+        LOGIN_PER_EMAIL, LOGIN_PER_IP, PASSWORD_RESET_PER_EMAIL, PASSWORD_RESET_PER_IP,
+        REGISTER_PER_IP,
+    },
     dto::basic::{
         BasicLoginRequest, BasicLoginResponse, BasicRegisterRequest, BasicRegisterResponse,
         ForgotPasswordRequest, ResetPasswordRequest, VerifyEmailRequest,
     },
     errors::LMSError,
-    utils::{ValidatedJson, add_cookie, device_from_headers},
+    utils::{ValidatedJson, add_cookie, client_ip, device_from_headers},
 };
 
 use super::BasicAuthState;
@@ -29,7 +33,8 @@ use super::BasicAuthState;
             ("Set-Cookie" = String, description = "Contains the `refresh_token`")
         )),
         (status = 403, description = "`captcha_failed` - the SmartCaptcha token is missing, expired or invalid"),
-        (status = 409, description = "`email_taken` or `username_taken` - the email or username is already in use")
+        (status = 409, description = "`email_taken` or `username_taken` - the email or username is already in use"),
+        (status = 429, description = "`too_many_requests` - see the `Retry-After` header")
     )
 )]
 pub async fn register(
@@ -49,6 +54,10 @@ pub async fn register(
     } = payload;
 
     let device = device_from_headers(&headers);
+    state
+        .limiter
+        .check_ip(&REGISTER_PER_IP, device.ip.as_deref())
+        .await?;
     state
         .captcha_service
         .verify(&captcha_token, device.ip.as_deref())
@@ -109,7 +118,8 @@ pub async fn register(
         (status = 200, body = BasicLoginResponse, description = "Returns access and refresh tokens", headers(
             ("Set-Cookie" = String, description = "Contains the `refresh_token`")
         )),
-        (status = 403, description = "Wrong email or password, or `captcha_failed`")
+        (status = 403, description = "Wrong email or password, or `captcha_failed`"),
+        (status = 429, description = "`too_many_requests` - see the `Retry-After` header")
     )
 )]
 pub async fn login(
@@ -126,14 +136,19 @@ pub async fn login(
 
     let device = device_from_headers(&headers);
     state
+        .limiter
+        .check_ip(&LOGIN_PER_IP, device.ip.as_deref())
+        .await?;
+    state
         .captcha_service
         .verify(&captcha_token, device.ip.as_deref())
         .await?;
 
-    let user = state
-        .basic_auth_service
-        .login(email.to_lowercase(), password)
-        .await?;
+    // after the captcha, so that locking someone else's login out is not free
+    let email = email.trim().to_lowercase();
+    state.limiter.check(&LOGIN_PER_EMAIL, &email).await?;
+
+    let user = state.basic_auth_service.login(email, password).await?;
 
     let (refresh_token, _) = state
         .refresh_service
@@ -182,14 +197,29 @@ pub async fn verify_email(
     path = "/forgot-password",
     request_body = ForgotPasswordRequest,
     responses(
-        (status = 200, description = "If an account exists, a reset link has been sent")
+        (status = 200, description = "If an account exists, a reset link has been sent"),
+        (status = 429, description = "`too_many_requests` - see the `Retry-After` header")
     )
 )]
 pub async fn forgot_password(
+    headers: HeaderMap,
     State(state): State<BasicAuthState>,
     ValidatedJson(payload): ValidatedJson<ForgotPasswordRequest>,
 ) -> Result<(), LMSError> {
+    state
+        .limiter
+        .check_ip(&PASSWORD_RESET_PER_IP, client_ip(&headers).as_deref())
+        .await?;
+
     let parsed_email = EmailAddress::parse_with(&payload.email, &state.email_config)?;
+    // Counted whether or not the account exists, so it reveals nothing.
+    state
+        .limiter
+        .check(
+            &PASSWORD_RESET_PER_EMAIL,
+            &parsed_email.canonical().to_lowercase(),
+        )
+        .await?;
     state
         .basic_auth_service
         .request_password_reset(&parsed_email.canonical())

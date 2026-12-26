@@ -1,14 +1,13 @@
 use crate::domain::account::model::UserRole;
 use crate::domain::exam::model::{Exam, ExamEntity, ExamExtendedEntity, ExamType, TextEntity};
 use crate::domain::exam::repository::ExamRepository;
-use crate::domain::task::model::{
-    CtfdMetadataResponse, CtfdUsersReponse, TaskAnswer, TaskConfig, TaskType,
-};
+use crate::domain::task::model::{CtfdMetadataResponse, TaskAnswer, TaskConfig, TaskType};
 use crate::domain::task::service::CTFD_API_URL;
 use crate::domain::topics::service::TopicService;
 use crate::dto::exam::{ExamAttempt, ScoringData, UpsertExamRequestDTO};
 use crate::dto::task::TaskVerdict;
 use crate::errors::{LMSError, Result};
+use crate::infrastructure::ctfd;
 use crate::repo;
 use crate::utils::send_and_parse;
 use axum::http::header::{AUTHORIZATION, CONTENT_TYPE};
@@ -442,21 +441,14 @@ impl ExamService {
     }
 
     pub async fn find_ctfd_id_by_email(&self, user_email: String) -> Result<i32> {
-        let existent_user = send_and_parse::<CtfdUsersReponse>(
-            self.http_client
-                .get(format!(
-                    "{CTFD_API_URL}/users?view=admin&field=email&q={user_email}"
-                ))
-                .header(CONTENT_TYPE, "application/json")
-                .header(AUTHORIZATION, format!("Token {}", self.ctfd_token)),
-            "CTFd user checking",
+        ctfd::find_user_id(
+            &self.http_client,
+            CTFD_API_URL,
+            &self.ctfd_token,
+            &user_email,
         )
-        .await?;
-
-        if existent_user.meta.pagination.total != 0 {
-            return Ok(existent_user.data[0].id);
-        }
-        Err(LMSError::NotFound("CTFd user not found".to_string()))
+        .await?
+        .ok_or_else(|| LMSError::NotFound("CTFd user not found".to_string()))
     }
 
     pub async fn check_if_ctfd_task_solved(

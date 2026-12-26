@@ -7,6 +7,7 @@ import {
 	forgotPassword,
 	getOAuthLoginUrl,
 	isCaptchaError,
+	isRateLimitError,
 	login,
 	register,
 } from "@/api/auth";
@@ -216,11 +217,13 @@ export function AuthModal({ type, onClose, onLoginSuccess }: AuthModalProps) {
 				...prev,
 				root: isCaptchaError(err)
 					? t("captcha_failed")
-					: message.includes("username_taken")
-						? t("username_taken")
-						: message.includes("email_taken")
-							? t("email_taken")
-							: t("auth_failed"),
+					: isRateLimitError(err)
+						? t("too_many_requests")
+						: message.includes("username_taken")
+							? t("username_taken")
+							: message.includes("email_taken")
+								? t("email_taken")
+								: t("auth_failed"),
 			}));
 		} finally {
 			setSubmitting(false);
@@ -522,6 +525,7 @@ function ForgotPasswordView({
 	const { t } = useTranslation("common");
 	const [submitting, setSubmitting] = useState(false);
 	const [sent, setSent] = useState(false);
+	const [error, setError] = useState<string | null>(null);
 
 	const valid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 
@@ -550,15 +554,20 @@ function ForgotPasswordView({
 				e.preventDefault();
 				if (!valid) return;
 				setSubmitting(true);
+				setError(null);
 				try {
 					// Always report success - the endpoint never reveals whether the
 					// email is registered.
 					await forgotPassword(email.trim().toLowerCase());
-				} catch {
-					// ignore
+					setSent(true);
+				} catch (err) {
+					if (isRateLimitError(err)) {
+						setError(t("too_many_requests"));
+					} else {
+						setSent(true);
+					}
 				} finally {
 					setSubmitting(false);
-					setSent(true);
 				}
 			}}
 		>
@@ -576,6 +585,7 @@ function ForgotPasswordView({
 					required
 				/>
 			</div>
+			{error ? <p className="text-red-400 text-sm">{error}</p> : null}
 			<Button
 				type="submit"
 				className="w-full bg-red-600 text-white hover:bg-red-700"

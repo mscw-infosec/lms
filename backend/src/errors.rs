@@ -1,5 +1,9 @@
-use axum::{Json, http::StatusCode, response::IntoResponse};
-use tracing::info;
+use axum::{
+    Json,
+    http::{HeaderValue, StatusCode, header::RETRY_AFTER},
+    response::IntoResponse,
+};
+use tracing::{error, info};
 use yandex_cloud::tonic_exports;
 
 pub type Result<T> = std::result::Result<T, LMSError>;
@@ -65,6 +69,13 @@ pub enum LMSError {
     /// or judged to be a robot.
     #[error("captcha_failed")]
     CaptchaFailed,
+
+    /// Too many attempts; carries a stable code the frontend can branch on.
+    #[error("too_many_requests")]
+    TooManyRequests {
+        /// Seconds until the client may try again.
+        retry_after: u64,
+    },
 
     /// Unauthorized Error
     #[error("{0}")]
@@ -132,13 +143,28 @@ impl IntoResponse for LMSError {
                 StatusCode::CONFLICT
             }
             Self::NotFound(_) => StatusCode::NOT_FOUND,
+            Self::TooManyRequests { .. } => StatusCode::TOO_MANY_REQUESTS,
             Self::PayloadTooLarge(_) => StatusCode::PAYLOAD_TOO_LARGE,
             Self::Unauthorized(_) => StatusCode::UNAUTHORIZED,
         };
 
-        let message = self.to_string();
-        info!("returning error: {}", message);
+        // Internal failures carry SQL, S3, gRPC and similar details: those belong
+        // in the log, not in the response.
+        let message = if status == StatusCode::INTERNAL_SERVER_ERROR {
+            error!(error = ?self, "request failed with an internal error");
+            "Internal server error".to_string()
+        } else {
+            let message = self.to_string();
+            info!("returning error: {}", message);
+            message
+        };
 
-        (status, Json(serde_json::json!({ "error": message }))).into_response()
+        let mut response = (status, Json(serde_json::json!({ "error": message }))).into_response();
+        if let Self::TooManyRequests { retry_after } = self {
+            response
+                .headers_mut()
+                .insert(RETRY_AFTER, HeaderValue::from(retry_after));
+        }
+        response
     }
 }

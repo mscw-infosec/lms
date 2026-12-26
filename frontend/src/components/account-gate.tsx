@@ -1,6 +1,7 @@
 "use client";
 
 import {
+	isRateLimitError,
 	logoutAllSessions,
 	refreshAccessToken,
 	resendVerification,
@@ -107,7 +108,9 @@ function VerifyEmailWall() {
 						} catch (e) {
 							toast({
 								title: t("error"),
-								description: String((e as Error)?.message ?? ""),
+								description: isRateLimitError(e)
+									? t("too_many_requests")
+									: String((e as Error)?.message ?? ""),
 								variant: "destructive",
 							});
 						} finally {

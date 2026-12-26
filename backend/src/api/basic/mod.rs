@@ -7,7 +7,7 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 use crate::{
     domain::{
         account::service::AccountService, basic::service::BasicAuthService,
-        refresh_token::service::RefreshTokenService,
+        rate_limit::service::RateLimiter, refresh_token::service::RefreshTokenService,
     },
     infrastructure::{captcha::SmartCaptchaService, jwt::JWT},
 };
@@ -20,6 +20,7 @@ pub struct BasicAuthState {
     pub account_service: AccountService,
     pub refresh_service: RefreshTokenService,
     pub captcha_service: SmartCaptchaService,
+    pub limiter: RateLimiter,
     pub jwt: Arc<JWT>,
     pub email_config: EmailConfig,
 }
@@ -29,6 +30,7 @@ pub fn configure(
     account_service: AccountService,
     refresh_service: RefreshTokenService,
     captcha_service: SmartCaptchaService,
+    limiter: RateLimiter,
     jwt: Arc<JWT>,
 ) -> OpenApiRouter {
     let state = BasicAuthState {
@@ -36,6 +38,7 @@ pub fn configure(
         account_service,
         refresh_service,
         captcha_service,
+        limiter,
         jwt,
         email_config: EmailConfig::builder().strip_subaddress().build(),
     };

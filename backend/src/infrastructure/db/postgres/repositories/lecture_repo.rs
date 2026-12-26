@@ -93,6 +93,22 @@ impl LectureRepository for RepositoryPostgres {
         Ok(topic_id)
     }
 
+    async fn get_topic_ids_by_video(&self, video_id: &str) -> Result<Vec<i32>> {
+        let topic_ids = sqlx::query_scalar!(
+            r#"
+                SELECT DISTINCT ll.topic_id
+                FROM lecture_links ll
+                    JOIN lectures l ON l.id = ll.lecture_id
+                WHERE l.video_id = $1
+            "#,
+            video_id
+        )
+        .fetch_all(&self.pool)
+        .await?;
+
+        Ok(topic_ids)
+    }
+
     async fn list_in_topic(&self, topic_id: i32, user_id: Uuid) -> Result<Vec<TopicLectureModel>> {
         let lectures = sqlx::query_as!(
             TopicLectureModel,

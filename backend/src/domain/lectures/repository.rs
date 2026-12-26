@@ -13,6 +13,8 @@ pub trait LectureRepository {
     async fn get(&self, id: i32) -> Result<LectureModel>;
     /// Returns the id of the topic this lecture belongs to (via `lecture_links`).
     async fn get_topic_id(&self, lecture_id: i32) -> Result<i32>;
+    /// Topics of every lecture that shows the video.
+    async fn get_topic_ids_by_video(&self, video_id: &str) -> Result<Vec<i32>>;
     async fn list_in_topic(&self, topic_id: i32, user_id: Uuid) -> Result<Vec<TopicLectureModel>>;
     async fn update(&self, id: i32, lecture: UpdateLectureRequestDTO) -> Result<LectureModel>;
     async fn delete(&self, id: i32) -> Result<()>;
