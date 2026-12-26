@@ -50,6 +50,17 @@ export function isSmartCaptchaEnabled(): boolean {
 	return CLIENT_KEY.length > 0;
 }
 
+/**
+ * The challenge is not rendered inside our markup: Yandex appends this element
+ * to `<body>`, so a modal dialog treats it as something outside of itself.
+ */
+const OVERLAY_SELECTOR = ".SmartCaptcha-Overlay";
+
+/** Whether an event target belongs to the captcha challenge. */
+export function isCaptchaOverlay(target: EventTarget | null): boolean {
+	return target instanceof Element && !!target.closest(OVERLAY_SELECTOR);
+}
+
 let loader: Promise<SmartCaptchaApi> | null = null;
 
 function loadSmartCaptcha(): Promise<SmartCaptchaApi> {
@@ -167,6 +178,25 @@ export function SmartCaptcha({
 		};
 	}, [language]);
 
+	// A modal dialog pulls the focus back as soon as it leaves the dialog, which
+	// makes it impossible to type into the challenge. Hide such moves from it.
+	useEffect(() => {
+		const onFocusIn = (event: FocusEvent) => {
+			if (isCaptchaOverlay(event.target)) event.stopImmediatePropagation();
+		};
+		const onFocusOut = (event: FocusEvent) => {
+			if (isCaptchaOverlay(event.relatedTarget)) {
+				event.stopImmediatePropagation();
+			}
+		};
+		document.addEventListener("focusin", onFocusIn, true);
+		document.addEventListener("focusout", onFocusOut, true);
+		return () => {
+			document.removeEventListener("focusin", onFocusIn, true);
+			document.removeEventListener("focusout", onFocusOut, true);
+		};
+	}, []);
+
 	const lastResetKey = useRef(resetKey);
 	useEffect(() => {
 		if (lastResetKey.current === resetKey) return;
@@ -179,5 +209,9 @@ export function SmartCaptcha({
 
 	if (!isSmartCaptchaEnabled()) return null;
 
-	return <div ref={containerRef} className="flex justify-center" />;
+	// The widget is at least 300px wide: on narrow phones let it use the padding
+	// of the dialog instead of overflowing it.
+	return (
+		<div ref={containerRef} className="-mx-3 flex justify-center sm:mx-0" />
+	);
 }

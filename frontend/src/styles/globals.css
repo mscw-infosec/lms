@@ -119,6 +119,12 @@
 	--spacing: 0.25rem;
 }
 
+/* The captcha challenge lives in <body>, where an open modal dialog disables
+   pointer events; without this every tap goes through it to the backdrop. */
+.SmartCaptcha-Overlay {
+	pointer-events: auto;
+}
+
 /* Mobile responsiveness fixes */
 * {
 	box-sizing: border-box;

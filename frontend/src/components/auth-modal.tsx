@@ -13,6 +13,7 @@ import {
 } from "@/api/auth";
 import {
 	SmartCaptcha,
+	isCaptchaOverlay,
 	isSmartCaptchaEnabled,
 } from "@/components/smart-captcha";
 import { Button } from "@/components/ui/button";
@@ -269,7 +270,13 @@ export function AuthModal({ type, onClose, onLoginSuccess }: AuthModalProps) {
 
 	return (
 		<Dialog open={!!type} onOpenChange={() => onClose()}>
-			<DialogContent className="max-w-md border-slate-800 bg-slate-900">
+			<DialogContent
+				className="max-w-md border-slate-800 bg-slate-900"
+				onInteractOutside={(event) => {
+					// tapping the captcha challenge must not close the dialog
+					if (isCaptchaOverlay(event.target)) event.preventDefault();
+				}}
+			>
 				<DialogHeader>
 					<DialogTitle className="text-center text-white">
 						{mode === "login"
